@@ -3,7 +3,7 @@
 # seed data re-created on boot for MVP).
 services:
   - type: web
-    name: datarescue
+    name: datarescue-vansh
     runtime: node
     plan: free
     rootDir: .
