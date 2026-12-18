@@ -49,9 +49,18 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       API_URL: http://backend:3000
-      API_KEY: ${INGEST_API_KEY:-}
+      API_KEY: ${INGEST_API_KEY:-dr_full_mode_key}
       CHECKPOINT_DIR: /tmp/checkpoint
     restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.full
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
 
   backend:
     build: ./backend
@@ -63,7 +72,7 @@ services:
       - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - DATA_DIR=/app/data
-      - INGEST_API_KEY=${INGEST_API_KEY:-}
+      - INGEST_API_KEY=${INGEST_API_KEY:-dr_full_mode_key}
     volumes:
       - backend-data:/app/data
     restart: unless-stopped

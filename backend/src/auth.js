@@ -25,6 +25,11 @@ function apiKeyRequired(req, res, next) {
   const key = req.headers['x-api-key'] || req.query.key;
   if (!key) return res.status(401).json({ error: 'Missing API key (X-API-Key header)' });
   const row = db.prepare('SELECT * FROM api_keys WHERE key = ?').get(key);
+  // also accept the env-provided ingest key (used by Spark/full mode before UI keys exist)
+  if (!row && process.env.INGEST_API_KEY && key === process.env.INGEST_API_KEY) {
+    req.apiKey = { id: 0, key };
+    return next();
+  }
   if (!row) return res.status(403).json({ error: 'Invalid API key' });
   req.apiKey = row;
   next();

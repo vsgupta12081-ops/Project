@@ -7,4 +7,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 WORKDIR /app
 COPY job.py requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-CMD ["spark-submit", "--master", "local[*]", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1", "job.py"]
+CMD ["spark-submit", "--master", "local[*]", "job.py"]
