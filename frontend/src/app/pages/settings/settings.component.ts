@@ -35,7 +35,7 @@ import { IconComponent } from '../../core/icons';
       </div>
       <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
         <div style="font-size:13px;font-weight:600">Deployment mode</div>
-        <div class="muted" style="font-size:12px;margin-top:4px">Demo mode (simulated streaming) — real Kafka + Spark available in full mode via Docker Compose.</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">Simulated live stream — real Kafka + Spark available in full mode via Docker Compose.</div>
       </div>
     </div>
 
@@ -47,7 +47,7 @@ import { IconComponent } from '../../core/icons';
       </div>
       <div class="row" style="margin-top:14px;justify-content:space-between">
         <div><div style="font-size:13px;font-weight:600">Gemini AI</div><div class="muted" style="font-size:12px">Real AI explanations when GEMINI_API_KEY is set.</div></div>
-        <span class="badge" [class.green]="gemini" [class.gray]="!gemini">{{ gemini ? 'configured' : 'demo answers' }}</span>
+        <span class="badge" [class.green]="gemini" [class.gray]="!gemini">{{ gemini ? 'configured' : 'simulated answers' }}</span>
       </div>
     </div>
 

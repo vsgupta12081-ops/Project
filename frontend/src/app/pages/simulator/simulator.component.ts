@@ -21,7 +21,7 @@ interface Fault { type: string; label: string; desc: string; icon: string; dange
         <div class="row" style="justify-content:space-between">
           <div>
             <strong>Pipeline: ecommerce-orders</strong>
-            <div class="muted" style="font-size:12px">Demo simulator · live events every ~1.5s</div>
+            <div class="muted" style="font-size:12px">Live simulator · events every ~1.5s</div>
           </div>
           <span class="badge" [class.green]="pipeStatus() === 'running'" [class.gray]="pipeStatus() === 'stopped'" [class.yellow]="pipeStatus() === 'degraded'">
             <span class="live-dot"></span> {{ pipeStatus() }}

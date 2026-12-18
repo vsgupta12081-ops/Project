@@ -14,7 +14,7 @@ interface Msg { role: 'user' | 'assistant'; content: string }
   template: `
   <div style="max-width:860px;margin:0 auto">
     <h1 class="page-title">AI Assistant</h1>
-    <p class="page-sub">Ask about your data, incidents and pipeline health. Powered by Gemini{{ gemini ? '' : ' (demo mode — mock answers, set GEMINI_API_KEY for real AI)' }}.</p>
+    <p class="page-sub">Ask about your data, incidents and pipeline health. Powered by Gemini{{ gemini ? '' : ' (simulated answers — set GEMINI_API_KEY for real AI)' }}.</p>
 
     <div class="card" style="display:flex;flex-direction:column;height:62vh">
       <div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:6px">

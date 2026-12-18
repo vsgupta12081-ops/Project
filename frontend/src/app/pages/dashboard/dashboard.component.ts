@@ -16,6 +16,32 @@ Chart.register(...registerables);
   <h1 class="page-title">Dashboard</h1>
   <p class="page-sub">Live overview of your data pipelines — updates in real time.</p>
 
+  @if (showStart()) {
+    <div class="card" style="margin-bottom:16px">
+      <div class="row" style="justify-content:space-between">
+        <strong>Get started</strong>
+        <button class="icon-btn" (click)="showStart.set(false)" title="Dismiss"><app-icon name="x" [size]="14" /></button>
+      </div>
+      <div class="grid g3" style="margin-top:12px">
+        <a class="card" routerLink="/csv-analyzer" style="text-align:center;padding:20px;text-decoration:none">
+          <app-icon name="file-spreadsheet" [size]="26" />
+          <div style="font-weight:700;margin-top:8px">Upload a CSV</div>
+          <div class="muted" style="font-size:12px">Instant charts &amp; quality score</div>
+        </a>
+        <a class="card" routerLink="/monitoring" style="text-align:center;padding:20px;text-decoration:none">
+          <app-icon name="activity" [size]="26" />
+          <div style="font-weight:700;margin-top:8px">Watch live pipeline</div>
+          <div class="muted" style="font-size:12px">Throughput, latency &amp; events</div>
+        </a>
+        <a class="card" routerLink="/simulator" style="text-align:center;padding:20px;text-decoration:none">
+          <app-icon name="flask-conical" [size]="26" />
+          <div style="font-weight:700;margin-top:8px">Try failure &amp; recovery</div>
+          <div class="muted" style="font-size:12px">Inject a fault, watch it heal</div>
+        </a>
+      </div>
+    </div>
+  }
+
   <div class="grid g4" style="margin-bottom:16px">
     <div class="card kpi green">
       <div class="label">Pipelines</div><div class="value">{{ dash?.pipelines?.length ?? '–' }}</div>
@@ -38,7 +64,7 @@ Chart.register(...registerables);
           <span class="live-dot"></span> {{ status() }}
         </span>
       </div>
-      <div class="delta muted">Demo mode · simulated streaming</div>
+      <div class="delta muted">Simulated live stream</div>
       <div class="ic"><app-icon name="shield-check" /></div>
     </div>
   </div>
@@ -81,6 +107,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   dash: any = null;
   incidents: any[] = [];
   status = signal<'healthy' | 'degraded' | 'down'>('healthy');
+  showStart = signal(true);
   private chart?: Chart;
   private ws?: WebSocket;
 

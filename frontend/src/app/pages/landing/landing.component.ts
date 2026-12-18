@@ -79,7 +79,7 @@ import { IconComponent } from '../../core/icons';
 
     <section style="max-width:960px;margin:40px auto 0;padding:0 20px">
       <h2 style="text-align:center;margin-bottom:6px">How it works</h2>
-      <p class="muted" style="text-align:center;margin-bottom:24px">One pipeline, two modes — the public demo simulates the stream; Docker runs the real thing.</p>
+      <p class="muted" style="text-align:center;margin-bottom:24px">One pipeline, two modes — this site simulates the stream; Docker runs the real thing.</p>
       <div class="card" style="padding:22px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px">
           @for (s of flow; track s.label; let last = $last) {
@@ -94,7 +94,7 @@ import { IconComponent } from '../../core/icons';
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
-            <strong style="font-size:13px"><app-icon name="zap" [size]="13" /> Demo mode (this site)</strong>
+            <strong style="font-size:13px"><app-icon name="zap" [size]="13" /> Live demo (this site)</strong>
             <p class="muted" style="font-size:12px;margin:6px 0 0">Built-in engine emits live events every ~1.5 s and runs the same checks + auto-recovery. No Kafka/Spark needed — perfect for free hosting.</p>
           </div>
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
@@ -104,7 +104,7 @@ import { IconComponent } from '../../core/icons';
         </div>
       </div>
     </section>
-    <div class="landing-foot">DataRescue MVP · demo mode uses simulated streaming · set GEMINI_API_KEY for real AI explanations</div>
+    <div class="landing-foot">DataRescue · the public site runs on a simulated live stream · set GEMINI_API_KEY for real AI explanations</div>
   </div>`,
 })
 export class LandingComponent {

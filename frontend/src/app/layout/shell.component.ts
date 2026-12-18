@@ -24,7 +24,6 @@ interface NavItem { path: string; label: string; icon: string }
         }
       </nav>
       <div class="side-foot">
-        <span class="badge blue" style="margin-bottom:8px">Demo mode (simulated streaming)</span><br>
         v0.1.0 MVP
       </div>
     </aside>

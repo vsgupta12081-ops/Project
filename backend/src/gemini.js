@@ -9,14 +9,15 @@ if (process.env.GEMINI_API_KEY) {
 
 function mockAnswer(prompt) {
   const p = (prompt || '').toLowerCase();
+  const note = '\n\n_Simulated answer — add GEMINI_API_KEY for real AI insights._';
   if (p.includes('incident') || p.includes('fail') || p.includes('error')) {
     return {
-      explanation: "[Demo mode - no GEMINI_API_KEY set] This incident was most likely caused by a transient upstream failure or malformed records entering the pipeline. The recovery worker has already retried the batch and quarantined bad records.",
-      recommendation: 'Check the source system logs around the incident timestamp, and consider adding schema validation before ingestion. Set GEMINI_API_KEY for real AI explanations.'
+      explanation: 'This incident was most likely caused by a transient upstream failure or malformed records entering the pipeline. The recovery worker has already retried the batch and quarantined bad records.' + note,
+      recommendation: 'Check the source system logs around the incident timestamp, and consider adding schema validation before ingestion.'
     };
   }
   return {
-    explanation: '[Demo mode - no GEMINI_API_KEY set] Based on the data shown, quality looks mostly healthy with a few anomalies worth reviewing.',
+    explanation: 'Based on the data shown, quality looks mostly healthy with a few anomalies worth reviewing.' + note,
     recommendation: 'Review flagged columns for missing values and consider adding alerts for unusual volume spikes.'
   };
 }
