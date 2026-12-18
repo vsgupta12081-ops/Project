@@ -128,30 +128,114 @@ router.get('/ai/history', authRequired, (req, res) => {
 });
 
 // ---------- CSV analyzer ----------
+const MAX_DATA_ROWS = 50000;
+
 router.post('/csv/analyze', authRequired, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'file required (field name: file)' });
-  const text = req.file.buffer.toString('utf8');
-  const name = req.file.originalname;
-  // Lightweight analysis: parse CSV, detect columns/types, basic stats.
-  const rows = parseCsv(text);
-  if (!rows.length) return res.status(400).json({ error: 'empty or unparsable file' });
-  const headers = rows[0];
-  const data = rows.slice(1);
-  const columns = headers.map((h, i) => {
-    const vals = data.map(r => r[i]).filter(v => v !== undefined && v !== '');
-    const numeric = vals.filter(v => !isNaN(Number(v)) && v !== '').length;
-    const missing = data.length - vals.length;
-    const unique = new Set(vals).size;
-    return {
-      name: h, index: i,
-      type: numeric / Math.max(vals.length, 1) > 0.8 ? 'number' : 'string',
-      missing, unique, sample: vals.slice(0, 5)
-    };
-  });
-  const missingTotal = columns.reduce((s, c) => s + c.missing, 0);
-  const quality = Math.max(0, Math.round(100 - (missingTotal / Math.max(data.length * headers.length, 1)) * 100));
-  res.json({ filename: name, rows: data.length, columns, preview: data.slice(0, 50), quality });
+  try {
+    const { headers, data } = parseUpload(req.file);
+    if (!headers.length || !data.length) return res.status(400).json({ error: 'empty or unparsable file' });
+
+    const truncated = data.length > MAX_DATA_ROWS;
+    const rows = truncated ? data.slice(0, MAX_DATA_ROWS) : data;
+
+    // duplicate rows
+    const seen = new Set(); let dupRows = 0;
+    for (const r of rows) { const k = JSON.stringify(r); if (seen.has(k)) dupRows++; else seen.add(k); }
+
+    const columns = headers.map((h, i) => {
+      const vals = rows.map(r => r[i]).filter(v => v !== undefined && v !== null && String(v).trim() !== '');
+      const missing = rows.length - vals.length;
+      const numericCount = vals.filter(v => v !== '' && !isNaN(Number(v))).length;
+      const isNum = vals.length && numericCount / vals.length > 0.8;
+      const unique = new Set(vals.map(v => String(v))).size;
+      const col = {
+        name: h || `column_${i + 1}`, index: i,
+        type: isNum ? 'number' : guessType(vals),
+        missing, unique, total: rows.length,
+        sample: vals.slice(0, 5).map(v => String(v)),
+      };
+      if (isNum) {
+        const ns = vals.map(Number).filter(n => !isNaN(n));
+        col.min = Math.min(...ns); col.max = Math.max(...ns);
+        col.mean = +(ns.reduce((a, b) => a + b, 0) / ns.length).toFixed(2);
+      }
+      return col;
+    });
+
+    const totalCells = rows.length * headers.length;
+    const missingTotal = columns.reduce((s, c) => s + c.missing, 0);
+    const missingPct = totalCells ? (missingTotal / totalCells) * 100 : 0;
+    const dupPct = rows.length ? (dupRows / rows.length) * 100 : 0;
+    const quality = Math.max(0, Math.min(100, Math.round(100 - missingPct - dupPct * 2)));
+
+    res.json({
+      filename: req.file.originalname, rows: data.length, returnedRows: rows.length, truncated,
+      headers, data: rows.map(r => r.map(v => (v === undefined || v === null) ? '' : v)),
+      columns, quality,
+      issues: {
+        missingCells: missingTotal, duplicateRows: dupRows,
+        emptyColumns: columns.filter(c => c.missing === c.total).map(c => c.name),
+      },
+    });
+  } catch (e) {
+    res.status(400).json({ error: `Could not parse file: ${e.message}` });
+  }
 });
+
+function guessType(vals) {
+  if (!vals.length) return 'empty';
+  const sample = vals.slice(0, 200).map(v => String(v).trim());
+  const bools = sample.filter(v => /^(true|false|yes|no|0|1)$/i.test(v)).length;
+  if (bools / sample.length > 0.9) return 'boolean';
+  const dates = sample.filter(v => !isNaN(Date.parse(v)) && /[-/:]/.test(v)).length;
+  if (dates / sample.length > 0.8) return 'date';
+  return 'string';
+}
+
+function parseUpload(file) {
+  const name = (file.originalname || '').toLowerCase();
+  const buf = file.buffer;
+  if (name.endsWith('.json')) {
+    const parsed = JSON.parse(buf.toString('utf8'));
+    return normalizeJson(parsed);
+  }
+  if (/\.(xlsx|xls|xlsm|ods)$/.test(name)) {
+    const XLSX = require('xlsx');
+    const wb = XLSX.read(buf, { type: 'buffer' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (!aoa.length) return { headers: [], data: [] };
+    const headers = (aoa[0] || []).map(h => String(h ?? ''));
+    const data = aoa.slice(1).filter(r => r.some(c => String(c ?? '').trim() !== ''))
+      .map(r => headers.map((_, i) => r[i] ?? ''));
+    return { headers, data };
+  }
+  // default: CSV
+  const rows = parseCsv(buf.toString('utf8'));
+  if (!rows.length) return { headers: [], data: [] };
+  const headers = rows[0].map(h => String(h).trim());
+  const data = rows.slice(1).filter(r => r.some(c => String(c).trim() !== ''));
+  return { headers, data };
+}
+
+function normalizeJson(parsed) {
+  if (Array.isArray(parsed) && parsed.length && typeof parsed[0] === 'object' && !Array.isArray(parsed[0])) {
+    const headers = [...new Set(parsed.flatMap(o => Object.keys(o)))];
+    return { headers, data: parsed.map(o => headers.map(h => o[h] ?? '')) };
+  }
+  if (Array.isArray(parsed) && parsed.length && Array.isArray(parsed[0])) {
+    const headers = (parsed[0] || []).map((h, i) => String(h ?? `col_${i + 1}`));
+    return { headers, data: parsed.slice(1).map(r => headers.map((_, i) => r[i] ?? '')) };
+  }
+  if (parsed && typeof parsed === 'object') {
+    // { "data": [...] } or key -> rows
+    for (const v of Object.values(parsed)) {
+      if (Array.isArray(v) && v.length) return normalizeJson(v);
+    }
+  }
+  return { headers: [], data: [] };
+}
 
 function parseCsv(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim());

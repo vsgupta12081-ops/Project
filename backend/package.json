@@ -4,7 +4,9 @@
   "private": true,
   "description": "DataRescue API - monitoring, recovery, CSV analytics, AI assistant",
   "main": "src/index.js",
-  "engines": { "node": ">=22.5.0" },
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
@@ -21,6 +23,7 @@
     "multer": "^1.4.5-lts.1",
     "swagger-ui-express": "^5.0.1",
     "ws": "^8.18.0",
+    "xlsx": "^0.18.5",
     "yaml": "^2.7.0"
   }
 }

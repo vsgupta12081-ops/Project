@@ -1,6 +1,7 @@
 # PROGRESS
 
 ## Done
+- Milestone 2: CSV Analyzer — drag-drop CSV/XLSX/JSON upload, auto column-type detection, stats table, quality score 0-100, issues report, auto charts (bar/line/area/pie/donut/scatter/histogram/correlation heatmap), chart builder with X/Y/type + slicer filters, PNG export per chart, cleaned CSV export, print-to-PDF, 3 sample datasets (sales/students/bank). Backend: xlsx dep added, /api/csv/analyze returns full data+stats (cap 50k rows).
 - Repo structure: backend (Express+SQLite+JWT+WS), frontend (Angular 19 standalone), Docker files, render.yaml, start scripts
 - Backend: auth (signup/login/demo-login JWT), SQLite schema (users, pipelines, incidents, approvals, quarantine, alerts, audit, api_keys, chat), REST API, WebSocket event bus, Swagger at /docs
 - Demo engine: generates live records, runs validation checks, quarantine + auto-recovery actions, incident raising, fault injection endpoints
@@ -9,7 +10,6 @@
 - /api/ingest API-key endpoint, /health
 
 ## Pending
-- Milestone 2: CSV Analyzer UI (drag-drop, charts, sample datasets, exports)
 - Milestone 3: Live Monitoring page, Simulator page UI (backend endpoints exist)
 - Milestone 4: Quality, Incidents, Recovery+Approvals, Quarantine pages
 - Milestone 5: AI Assistant chat, Alerts, Reports, Integrations pages

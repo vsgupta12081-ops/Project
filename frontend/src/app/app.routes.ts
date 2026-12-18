@@ -4,6 +4,7 @@ import { ShellComponent } from './layout/shell.component';
 import { LandingComponent } from './pages/landing/landing.component';
 import { LoginComponent } from './pages/login/login.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
+import { CsvAnalyzerComponent } from './pages/csv-analyzer/csv-analyzer.component';
 import { StubComponent } from './pages/stub/stub.component';
 
 export const routes: Routes = [
@@ -15,7 +16,7 @@ export const routes: Routes = [
       { path: 'dashboard', component: DashboardComponent },
       { path: 'pipelines', component: StubComponent, data: { title: 'Pipelines', icon: 'git-branch' } },
       { path: 'monitoring', component: StubComponent, data: { title: 'Live Monitoring', icon: 'activity' } },
-      { path: 'csv-analyzer', component: StubComponent, data: { title: 'CSV Analyzer', icon: 'file-spreadsheet' } },
+      { path: 'csv-analyzer', component: CsvAnalyzerComponent },
       { path: 'quality', component: StubComponent, data: { title: 'Data Quality', icon: 'shield-check' } },
       { path: 'incidents', component: StubComponent, data: { title: 'Incidents', icon: 'alert-triangle' } },
       { path: 'assistant', component: StubComponent, data: { title: 'AI Assistant', icon: 'bot' } },
