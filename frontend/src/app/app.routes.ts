@@ -5,6 +5,8 @@ import { LandingComponent } from './pages/landing/landing.component';
 import { LoginComponent } from './pages/login/login.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { CsvAnalyzerComponent } from './pages/csv-analyzer/csv-analyzer.component';
+import { MonitoringComponent } from './pages/monitoring/monitoring.component';
+import { SimulatorComponent } from './pages/simulator/simulator.component';
 import { StubComponent } from './pages/stub/stub.component';
 
 export const routes: Routes = [
@@ -15,7 +17,7 @@ export const routes: Routes = [
     children: [
       { path: 'dashboard', component: DashboardComponent },
       { path: 'pipelines', component: StubComponent, data: { title: 'Pipelines', icon: 'git-branch' } },
-      { path: 'monitoring', component: StubComponent, data: { title: 'Live Monitoring', icon: 'activity' } },
+      { path: 'monitoring', component: MonitoringComponent },
       { path: 'csv-analyzer', component: CsvAnalyzerComponent },
       { path: 'quality', component: StubComponent, data: { title: 'Data Quality', icon: 'shield-check' } },
       { path: 'incidents', component: StubComponent, data: { title: 'Incidents', icon: 'alert-triangle' } },
@@ -26,7 +28,7 @@ export const routes: Routes = [
       { path: 'analytics', component: StubComponent, data: { title: 'Analytics', icon: 'bar-chart' } },
       { path: 'reports', component: StubComponent, data: { title: 'Reports', icon: 'file-text' } },
       { path: 'history', component: StubComponent, data: { title: 'History', icon: 'history' } },
-      { path: 'simulator', component: StubComponent, data: { title: 'Data Simulator', icon: 'flask-conical' } },
+      { path: 'simulator', component: SimulatorComponent },
       { path: 'integrations', component: StubComponent, data: { title: 'Integrations', icon: 'plug' } },
       { path: 'settings', component: StubComponent, data: { title: 'Settings', icon: 'settings' } },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

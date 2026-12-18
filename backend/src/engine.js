@@ -9,6 +9,7 @@ const MODE = process.env.MODE || 'demo';
 let timer = null;
 let fault = null; // { type: 'bad_data'|'duplicates'|'schema'|'delay', until: ts }
 let delayMs = 0;
+let delayIncidentRaised = false;
 
 const PIPELINE = { id: 1, name: 'ecommerce-orders', source: 'demo-simulator' };
 const stats = { processed: 0, quarantined: 0, duplicates: 0, bad: 0, latencyMs: 120 };
@@ -87,6 +88,7 @@ function injectFault(type) {
 function clearFault() {
   fault = null;
   delayMs = 0;
+  delayIncidentRaised = false;
   resolveIncident('bad_data');
   resolveIncident('duplicates');
   resolveIncident('schema_change');
@@ -132,11 +134,41 @@ function runChecks(record) {
   return problems;
 }
 
+let restartTimer = null;
+
 function tick() {
+  const status = db.prepare('SELECT status FROM pipelines WHERE id = ?').get(PIPELINE.id)?.status;
+  if (status === 'stopped') {
+    // AUTO RECOVERY: a stopped job is restarted automatically after a short delay.
+    if (!restartTimer) {
+      logAudit('recovery.restart_scheduled', `${PIPELINE.name} stopped - scheduling restart`);
+      raiseIncident('pipeline_stopped', 'critical', 'Pipeline stopped unexpectedly',
+        'Job terminated. Auto-recovery will restart it shortly.');
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        db.prepare("UPDATE pipelines SET status='running' WHERE id=?").run(PIPELINE.id);
+        logAudit('recovery.restarted', `${PIPELINE.name} auto-restarted by recovery worker`);
+        resolveIncident('pipeline_stopped');
+        events.publish('pipeline', { id: PIPELINE.id, status: 'running' });
+      }, 6000);
+    }
+    timer = setTimeout(tick, 2000);
+    return;
+  }
   const rec = genRecord();
   const wait = delayMs || 1500;
   setTimeout(() => {
-    if (fault?.type === 'delay') delayMs = 4000; else delayMs = 0;
+    const delayActive = fault?.type === 'delay' && Date.now() < fault.until;
+    if (delayActive) delayMs = 4000; else delayMs = 0;
+    if (delayActive && !delayIncidentRaised) {
+      delayIncidentRaised = true;
+      raiseIncident('delay', 'warning', 'Pipeline delay / lag detected',
+        'Record processing latency spiked above threshold. Monitoring lag.');
+    }
+    if (!delayActive && delayIncidentRaised) {
+      delayIncidentRaised = false;
+      resolveIncident('delay');
+    }
     stats.processed++;
     const problems = runChecks(rec);
     if (problems.includes('invalid_amount') || problems.includes('missing_field')) {

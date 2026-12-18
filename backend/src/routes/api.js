@@ -97,7 +97,7 @@ router.post('/simulator/fault', authRequired, (req, res) => {
 router.post('/simulator/clear', authRequired, (req, res) => { engine.clearFault(); res.json({ ok: true }); });
 router.post('/simulator/stop-pipeline', authRequired, (req, res) => {
   db.prepare("UPDATE pipelines SET status='stopped' WHERE id=?").run(engine.PIPELINE.id);
-  raiseStoppedIncident();
+  events.publish('pipeline', { id: engine.PIPELINE.id, status: 'stopped' });
   res.json({ ok: true });
 });
 router.post('/simulator/start-pipeline', authRequired, (req, res) => {
@@ -105,11 +105,6 @@ router.post('/simulator/start-pipeline', authRequired, (req, res) => {
   engine.start();
   res.json({ ok: true });
 });
-function raiseStoppedIncident() {
-  db.prepare('INSERT INTO incidents (pipeline_id, type, severity, title, detail) VALUES (?,?,?,?,?)')
-    .run(engine.PIPELINE.id, 'pipeline_stopped', 'critical', 'Pipeline stopped unexpectedly', 'Job terminated - auto recovery will restart it.');
-}
-
 // ---------- AI ----------
 router.post('/ai/explain', authRequired, async (req, res) => {
   const { prompt } = req.body || {};
