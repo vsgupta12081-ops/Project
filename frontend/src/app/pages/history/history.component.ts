@@ -1,15 +1,19 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, effect, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 @Component({
   selector: 'app-history',
   standalone: true,
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, EmptyStateComponent],
   template: `
   <h1 class="page-title">History</h1>
-  <p class="page-sub">Timeline of incidents, recovery actions and approvals.</p>
+  <p class="page-sub">Timeline for your active source.</p>
+
+  @if (!src.active() && src.loaded()) { <app-empty-state /> } @else {
 
   <div class="grid" style="grid-template-columns: 1fr 1fr; gap:16px" class="resp2">
     <div class="card">
@@ -41,14 +45,19 @@ import { IconComponent } from '../../core/icons';
       </div>
     </div>
   </div>
+  }
   `,
   styles: [`@media (max-width: 900px){ .resp2{grid-template-columns:1fr !important} }`],
 })
 export class HistoryComponent implements OnInit {
   incidents: any[] = []; audit: any[] = [];
-  constructor(private api: ApiService) {}
-  ngOnInit() {
-    this.api.get<any[]>('/incidents').subscribe(i => (this.incidents = i));
-    this.api.get<any[]>('/audit').subscribe(a => (this.audit = a.slice(0, 80)));
+  src = inject(SourceService);
+  constructor(private api: ApiService) {
+    effect(() => { this.src.activeId(); if (this.src.loaded()) this.load(); });
+  }
+  ngOnInit() { this.src.load().then(() => this.load()); }
+  load() {
+    this.api.get<any[]>('/incidents' + this.src.q()).subscribe(i => (this.incidents = i));
+    this.api.get<any[]>('/audit' + this.src.q()).subscribe(a => (this.audit = a.slice(0, 80)));
   }
 }

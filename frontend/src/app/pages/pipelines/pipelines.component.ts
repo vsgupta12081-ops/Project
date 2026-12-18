@@ -1,18 +1,20 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, signal, effect, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 @Component({
   selector: 'app-pipelines',
   standalone: true,
-  imports: [FormsModule, RouterLink, IconComponent, DatePipe, DecimalPipe],
+  imports: [FormsModule, RouterLink, IconComponent, DatePipe, DecimalPipe, EmptyStateComponent],
   template: `
   <div class="row" style="justify-content:space-between">
-    <div><h1 class="page-title">Pipelines</h1><p class="page-sub">Create, start and stop data pipelines.</p></div>
+    <div><h1 class="page-title">Pipelines</h1><p class="page-sub">Pipelines for the active data source.</p></div>
     <button class="btn btn-primary" (click="showForm.set(!showForm())"><app-icon name="plus" [size]="15" /> New pipeline</button>
   </div>
 
@@ -55,9 +57,10 @@ export class PipelinesComponent implements OnInit {
   pipes: any[] = [];
   showForm = signal(false);
   form = { name: '', source: 'simulator' };
-  constructor(private api: ApiService, private toast: ToastService) {}
+  src = inject(SourceService);
+  constructor(private api: ApiService, private toast: ToastService) { effect(() => { this.src.activeId(); if (this.src.loaded()) this.load(); }); }
   ngOnInit() { this.load(); }
-  load() { this.api.get<any[]>('/pipelines').subscribe(p => (this.pipes = p)); }
+  load() { this.api.get<any[]>('/pipelines' + this.src.q()).subscribe(p => (this.pipes = p)); }
   create() {
     if (!this.form.name.trim()) { this.toast.err('Name required'); return; }
     this.api.post<any>('/pipelines', this.form).subscribe(p => {

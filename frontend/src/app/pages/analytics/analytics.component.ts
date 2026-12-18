@@ -1,18 +1,22 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, effect, inject } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Chart, registerables } from 'chart.js';
 import { ApiService } from '../../core/api.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-analytics',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, IconComponent],
+  imports: [DatePipe, DecimalPipe, IconComponent, EmptyStateComponent],
   template: `
   <h1 class="page-title">Analytics</h1>
-  <p class="page-sub">Historical trends across all pipelines.</p>
+  <p class="page-sub">Analytics for your active source.</p>
+
+  @if (!src.active() && src.loaded()) { <app-empty-state /> } @else {
 
   <div class="grid g4" style="margin-bottom:16px">
     <div class="card kpi green"><div class="label">Total records</div><div class="value">{{ total | number }}</div><div class="ic"><app-icon name="database" /></div></div>
@@ -38,19 +42,24 @@ Chart.register(...registerables);
       } @empty { <tr><td colspan="5" class="muted">No pipelines</td></tr> }
     </table>
   </div>
+  }
   `,
   styles: [`@media (max-width: 1000px){ .resp2{grid-template-columns:1fr !important} }`],
 })
 export class AnalyticsComponent implements OnInit {
   pipes: any[] = []; incidents: any[] = []; audit: any[] = [];
   quarantine = 0; repairs = 0; total = 0;
-  constructor(private api: ApiService) {}
-  ngOnInit() {
-    this.api.get<any[]>('/pipelines').subscribe(p => { this.pipes = p; this.total = p.reduce((s, x) => s + x.records_processed, 0); });
-    this.api.get<any[]>('/incidents').subscribe(i => (this.incidents = i));
-    this.api.get<any[]>('/audit').subscribe(a => { this.audit = a; this.repairs = a.filter(x => x.action?.startsWith('repair.')).length; });
-    this.api.get<any[]>('/quarantine').subscribe(q => (this.quarantine = q.length));
-    this.api.get<any>('/metrics/history').subscribe(() => setTimeout(() => this.draw(), 50));
+  src = inject(SourceService);
+  constructor(private api: ApiService) {
+    effect(() => { this.src.activeId(); if (this.src.loaded()) this.load(); });
+  }
+  ngOnInit() { this.src.load().then(() => this.load()); }
+  load() {
+    this.api.get<any[]>('/pipelines' + this.src.q()).subscribe(p => { this.pipes = p; this.total = p.reduce((s, x) => s + x.records_processed, 0); });
+    this.api.get<any[]>('/incidents' + this.src.q()).subscribe(i => (this.incidents = i));
+    this.api.get<any[]>('/audit' + this.src.q()).subscribe(a => { this.audit = a; this.repairs = a.filter(x => x.action?.startsWith('repair.')).length; });
+    this.api.get<any[]>('/quarantine' + this.src.q()).subscribe(q => (this.quarantine = q.length));
+    this.api.get<any>('/metrics/history' + this.src.q()).subscribe(() => setTimeout(() => this.draw(), 50));
   }
   private draw() {
     const histP = document.getElementById('tChart') as HTMLCanvasElement;

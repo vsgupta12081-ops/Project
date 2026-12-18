@@ -1,8 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { AuthService } from '../core/auth.service';
 import { ThemeService } from '../core/theme.service';
 import { ApiService } from '../core/api.service';
+import { SourceService } from '../core/source.service';
+import { ToastService } from '../core/toast.service';
 import { IconComponent } from '../core/icons';
 import { signal } from '@angular/core';
 
@@ -11,7 +14,7 @@ interface NavItem { path: string; label: string; icon: string }
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, FormsModule],
   template: `
   <div class="shell">
     <aside class="sidebar" [class.open]="menuOpen()">
@@ -33,6 +36,24 @@ interface NavItem { path: string; label: string; icon: string }
         <span class="badge green"><span class="live-dot"></span> Live</span>
         <span class="muted" style="font-size:13px">{{ pageTitle }}</span>
         <div class="spacer"></div>
+        <!-- active data source selector -->
+        <div class="row" style="gap:6px">
+          <select class="input" style="width:auto;max-width:220px;padding:5px 8px;font-size:12px"
+                  [ngModel]="src.activeId()" (ngModelChange)="src.select($event ? +$event : null)"
+                  title="Active data source">
+            <option [ngValue]="null">No source selected</option>
+            @for (s of src.sources(); track s.id) {
+              <option [ngValue]="s.id">{{ s.name }} · {{ src.typeLabel(s.type) }}@if (s.rows) { · {{ s.rows }} rows }</option>
+            }
+          </select>
+          @if (src.active(); as a) {
+            <button class="icon-btn" title="Remove source: {{ a.name }} ({{ src.typeLabel(a.type) }}, {{ a.rows }} rows, {{ a.created_at }})" (click)="src.remove(a.id)"><app-icon name="x" [size]="14" /></button>
+          }
+          <label class="icon-btn" title="Add file as source" style="cursor:pointer">
+            <app-icon name="upload" [size]="15" />
+            <input type="file" accept=".csv,.xlsx,.xls,.json" hidden (change)="addFile($event)" />
+          </label>
+        </div>
         <button class="icon-btn" (click)="theme.toggle()" title="Toggle theme">
           <app-icon [name]="theme.dark() ? 'sun' : 'moon'" />
         </button>
@@ -70,7 +91,7 @@ export class ShellComponent implements OnInit {
     { path: '/settings', label: 'Settings', icon: 'settings' },
   ];
 
-  constructor(public auth: AuthService, public theme: ThemeService, private api: ApiService, private router: Router) {
+  constructor(public auth: AuthService, public theme: ThemeService, public src: SourceService, private api: ApiService, private toast: ToastService, private router: Router) {
     this.router.events.subscribe(() => {
       const item = this.nav.find(n => this.router.url.startsWith(n.path));
       if (item) this.pageTitle = item.label;
@@ -81,6 +102,17 @@ export class ShellComponent implements OnInit {
     return n.split(/\s|@/).filter(Boolean).slice(0, 2).map(s => s[0].toUpperCase()).join('');
   }
   ngOnInit() {
-    this.api.get<any[]>('/alerts').subscribe(a => this.unread.set(a.filter(x => !x.read).length));
+    this.src.load();
+    this.api.get<any[]>('/alerts' + this.src.q()).subscribe(a => this.unread.set(a.filter(x => !x.read).length));
+  }
+  async addFile(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    (e.target as HTMLInputElement).value = '';
+    if (!f) return;
+    try {
+      const res = await this.src.upload(f);
+      const s = res?.source;
+      this.toast.ok(s ? `Source "${s.name}" added (${s.rows} rows)` : 'Upload failed');
+    } catch { this.toast.err('Upload failed — unsupported or empty file'); }
   }
 }

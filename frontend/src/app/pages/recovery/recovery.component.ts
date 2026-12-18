@@ -1,17 +1,21 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { LiveService } from '../../core/live.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 @Component({
   selector: 'app-recovery',
   standalone: true,
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, EmptyStateComponent],
   template: `
   <h1 class="page-title">Auto Recovery</h1>
-  <p class="page-sub">Recovery worker actions &amp; approval queue for risky operations.</p>
+  <p class="page-sub">Recovery actions &amp; approval queue for your active source.</p>
+
+  @if (!src.active() && src.loaded()) { <app-empty-state /> } @else {
 
   <div class="grid" style="grid-template-columns: 1.2fr 1fr; gap:16px" class="resp2">
     <div class="card">
@@ -58,6 +62,7 @@ import { IconComponent } from '../../core/icons';
       </div>
     </div>
   </div>
+  }
   `,
   styles: [`@media (max-width: 1000px){ .resp2{grid-template-columns:1fr !important} }`],
 })
@@ -65,15 +70,18 @@ export class RecoveryComponent implements OnInit, OnDestroy {
   approvals: any[] = [];
   audit: any[] = [];
   private timer: any;
-  constructor(private api: ApiService, private live: LiveService, private toast: ToastService) {}
+  src = inject(SourceService);
+  constructor(private api: ApiService, private live: LiveService, private toast: ToastService) {
+    effect(() => { this.src.activeId(); if (this.src.loaded()) this.load(); });
+  }
   ngOnInit() {
     this.live.connect();
     this.load();
     this.timer = setInterval(() => this.load(), 8000);
   }
   load() {
-    this.api.get<any[]>('/approvals').subscribe(a => (this.approvals = a));
-    this.api.get<any[]>('/audit').subscribe(a => (this.audit = a.slice(0, 60)));
+    this.api.get<any[]>('/approvals' + this.src.q()).subscribe(a => (this.approvals = a));
+    this.api.get<any[]>('/audit' + this.src.q()).subscribe(a => (this.audit = a.slice(0, 60)));
   }
   decide(a: any, approve: boolean) {
     this.api.post(`/approvals/${a.id}/decide`, { approve }).subscribe(() => {

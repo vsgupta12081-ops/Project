@@ -1,9 +1,10 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
 import { ApiService } from '../../core/api.service';
+import { SourceService } from '../../core/source.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
 
@@ -173,6 +174,7 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
             <strong>Preview (first 15 rows)</strong>
             <div class="row" style="gap:8px">
               <button class="btn btn-sm" (click)="exportCsv()"><app-icon name="download" [size]="13" /> Clean CSV</button>
+              @if (sourceId) { <button class="btn btn-sm" (click)="downloadCleaned()"><app-icon name="download" [size]="13" /> Recovered file</button> }
               <button class="btn btn-sm" (click)="exportPdf()"><app-icon name="file-text" [size]="13" /> PDF</button>
             </div>
           </div>
@@ -193,10 +195,12 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
     @media (max-width: 1100px) { .resp2 { grid-template-columns: 1fr !important; } }
   `],
 })
-export class CsvAnalyzerComponent implements OnDestroy {
+export class CsvAnalyzerComponent implements OnInit, OnDestroy {
   dragging = signal(false);
   loading = signal(false);
   result = signal<Analysis | null>(null);
+  sourceId: number | null = null;
+  private src = inject(SourceService);
   samples = [
     { label: 'Sales', file: 'samples/sales.csv' },
     { label: 'Students', file: 'samples/students.csv' },
@@ -206,7 +210,32 @@ export class CsvAnalyzerComponent implements OnDestroy {
   bx: any = ''; by: any = ''; btype = 'bar'; fcol: any = ''; fval = '';
   private charts = new Map<string, Chart>();
 
-  constructor(private api: ApiService, private http: HttpClient, private toast: ToastService) {}
+  constructor(private api: ApiService, private http: HttpClient, private toast: ToastService) {
+    // when the active source changes to another file, load its stored analysis
+    effect(() => {
+      const a = this.src.active();
+      this.src.activeId();
+      if (this.src.loaded()) {
+        if (a?.type === 'file') this.loadStored(a.id);
+        else { this.result.set(null); this.sourceId = null; this.destroyCharts(); }
+      }
+    });
+  }
+
+  ngOnInit() { this.src.load(); }
+
+  private loadStored(id: number) {
+    this.loading.set(true);
+    this.http.get<any>(`/api/sources/${id}/analysis`).subscribe({
+      next: a => {
+        this.loading.set(false);
+        this.sourceId = id;
+        this.result.set({ ...a, rows: a.rows ?? a.data.length, returnedRows: a.returnedRows ?? a.data.length, truncated: !!a.truncated });
+        setTimeout(() => { this.drawAutoCharts(); this.drawCustom(); }, 80);
+      },
+      error: () => { this.loading.set(false); this.toast.err('Could not load stored analysis'); },
+    });
+  }
 
   qualityColor() { const q = this.result()?.quality ?? 0; return q >= 80 ? 'var(--green)' : q >= 50 ? 'var(--yellow)' : 'var(--red)'; }
   catCols() { return this.result()?.columns.filter(c => c.type !== 'number') ?? []; }
@@ -231,8 +260,9 @@ export class CsvAnalyzerComponent implements OnDestroy {
     this.loading.set(true);
     this.http.get(path, { responseType: 'blob' }).subscribe({
       next: blob => {
-        const name = path.split('/').pop()!;
-        this.upload(new File([blob], name, { type: 'text/csv' }));
+        const base = path.split('/').pop()!;
+        // sample files are clearly named "sample-…" so the source shows it
+        this.upload(new File([blob], 'sample-' + base, { type: 'text/csv' }));
       },
       error: () => { this.loading.set(false); this.toast.err('Could not load sample'); },
     });
@@ -241,22 +271,27 @@ export class CsvAnalyzerComponent implements OnDestroy {
 
   private upload(file: File) {
     this.loading.set(true);
-    const fd = new FormData();
-    fd.append('file', file);
-    this.api.post<Analysis>('/csv/analyze', fd).subscribe({
-      next: r => {
-        this.loading.set(false);
-        this.result.set(r);
-        this.toast.ok(`Analyzed ${r.filename}: ${r.rows} rows, quality ${r.quality}/100`);
-        // sensible builder defaults so the custom chart renders immediately
-        const cats = r.columns.filter(c => c.type !== 'number');
-        const nums = r.columns.filter(c => c.type === 'number');
-        this.bx = cats[0]?.index ?? '';
-        this.by = nums[0]?.index ?? '';
-        this.btype = 'bar'; this.fcol = ''; this.fval = '';
-        setTimeout(() => { this.drawAutoCharts(); this.drawCustom(); }, 80);
-      },
-      error: e => { this.loading.set(false); this.toast.err(e.error?.error || 'Analysis failed'); },
+    // upload creates an active "File" source in the backend
+    this.src.upload(file).then(src => {
+      this.loading.set(false);
+      if (!src) { this.toast.err('Upload failed'); return; }
+      const a = (src as any).analysis;
+      this.result.set({
+        filename: src.filename || src.name, rows: src.rows, returnedRows: a?.data?.length ?? src.rows,
+        truncated: !!a?.truncated, headers: a.headers, data: a.data, columns: a.columns,
+        quality: src.quality ?? a.quality,
+        issues: { missingCells: a.issues?.missingCells ?? 0, duplicateRows: a.issues?.duplicateRows ?? 0, emptyColumns: a.issues?.emptyColumns ?? [] },
+      });
+      this.sourceId = src.id;
+      this.toast.ok(`Source "${src.name}": ${src.rows} rows, quality ${src.quality}/100`);
+      const cats = a.columns.filter((c: any) => c.type !== 'number');
+      const nums = a.columns.filter((c: any) => c.type === 'number');
+      this.bx = cats[0]?.index ?? ''; this.by = nums[0]?.index ?? '';
+      this.btype = 'bar'; this.fcol = ''; this.fval = '';
+      setTimeout(() => { this.drawAutoCharts(); this.drawCustom(); }, 80);
+    }).catch(e => {
+      this.loading.set(false);
+      this.toast.err(e?.error?.error || 'Upload failed');
     });
   }
 
@@ -440,6 +475,16 @@ export class CsvAnalyzerComponent implements OnDestroy {
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.click(); URL.revokeObjectURL(a.href);
     this.toast.ok(`Exported ${clean.length} cleaned rows`);
+  }
+  downloadCleaned() {
+    if (!this.sourceId) return;
+    this.http.get(`/api/sources/${this.sourceId}/cleaned.csv`, { responseType: 'blob' }).subscribe(b => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = 'recovered_cleaned.csv';
+      a.click(); URL.revokeObjectURL(a.href);
+      this.toast.ok('Downloaded recovered file');
+    });
   }
   exportPdf() {
     this.toast.info('Opening print dialog — choose “Save as PDF” to export.');

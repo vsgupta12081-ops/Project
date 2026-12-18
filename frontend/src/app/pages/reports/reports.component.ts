@@ -1,16 +1,20 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, effect, inject, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, EmptyStateComponent],
   template: `
   <h1 class="page-title">Reports</h1>
-  <p class="page-sub">Export incidents, quarantine and audit data as CSV or PDF.</p>
+  <p class="page-sub">Export reports for the active source only.</p>
+
+  @if (!src.active() && src.loaded()) { <app-empty-state /> } @else {
 
   <div class="grid g3">
     @for (r of reportTypes; track r.key) {
@@ -37,6 +41,7 @@ import { IconComponent } from '../../core/icons';
       } @empty { <tr><td colspan="4" class="muted">No activity</td></tr> }
     </table>
   </div>
+  }
   `,
 })
 export class ReportsComponent implements OnInit {
@@ -46,7 +51,8 @@ export class ReportsComponent implements OnInit {
     { key: 'quarantine', title: 'Quarantine Report', desc: 'Isolated bad records with reasons and timestamps.', icon: 'package-x' },
     { key: 'audit', title: 'Recovery Audit', desc: 'Every auto-recovery and repair action with results.', icon: 'history' },
   ];
-  constructor(private api: ApiService, private toast: ToastService) {}
+  src = inject(SourceService);
+  constructor(private api: ApiService, private toast: ToastService) { this.src.load().then(() => this.ngOnInit()); }
   ngOnInit() { this.api.get<any[]>('/audit').subscribe(a => (this.audit = a)); }
 
   private fetch(key: string): Promise<any[]> {

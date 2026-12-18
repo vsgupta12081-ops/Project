@@ -1,22 +1,25 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 @Component({
   selector: 'app-alerts',
   standalone: true,
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, EmptyStateComponent],
   template: `
   <div class="row" style="justify-content:space-between">
     <div>
       <h1 class="page-title">Alerts</h1>
-      <p class="page-sub">In-app notifications — webhook delivery when WEBHOOK_URL is configured.</p>
+      <p class="page-sub">Notifications for your active source — webhook delivery when WEBHOOK_URL is configured.</p>
     </div>
     <button class="btn btn-sm" (click)="markAll()"><app-icon name="check-circle" [size]="13" /> Mark all read</button>
   </div>
 
+  @if (!src.active() && src.loaded()) { <app-empty-state /> } @else {
   <div class="card">
     @if (!alerts.length) {
       <div class="empty"><app-icon name="bell" /><div>No alerts yet</div></div>
@@ -39,14 +42,18 @@ import { IconComponent } from '../../core/icons';
       </div>
     }
   </div>
+  }
   `,
 })
 export class AlertsComponent implements OnInit, OnDestroy {
   alerts: any[] = [];
   private timer: any;
-  constructor(private api: ApiService, private toast: ToastService) {}
-  ngOnInit() { this.load(); this.timer = setInterval(() => this.load(), 8000); }
-  load() { this.api.get<any[]>('/alerts').subscribe(a => (this.alerts = a)); }
+  src = inject(SourceService);
+  constructor(private api: ApiService, private toast: ToastService) {
+    effect(() => { this.src.activeId(); if (this.src.loaded()) this.load(); });
+  }
+  ngOnInit() { this.src.load().then(() => this.load()); this.timer = setInterval(() => this.load(), 8000); }
+  load() { this.api.get<any[]>('/alerts' + this.src.q()).subscribe(a => (this.alerts = a)); }
   read(a: any) { this.api.post(`/alerts/${a.id}/read`).subscribe(() => this.load()); }
   markAll() {
     this.alerts.filter(a => !a.read).forEach(a => this.api.post(`/alerts/${a.id}/read`).subscribe());

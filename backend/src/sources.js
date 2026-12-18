@@ -86,6 +86,7 @@ function uploadFile(file, userId) {
   // payload keeps analysis + cleaned data for re-display / cleaned download
   const payload = {
     filename: file.originalname, headers: a.headers,
+    rows: a.rows, returnedRows: a.returnedRows, truncated: a.truncated,
     data: a.data.slice(0, PAYLOAD_ROWS),
     cleaned: cleaned.slice(0, PAYLOAD_ROWS),
     columns: a.columns, issues: { ...a.issues, dupIdx: undefined },

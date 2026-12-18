@@ -1,17 +1,21 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { LiveService } from '../../core/live.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
+import { SourceService } from '../../core/source.service';
+import { EmptyStateComponent } from '../../core/empty-state';
 
 @Component({
   selector: 'app-incidents',
   standalone: true,
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, EmptyStateComponent],
   template: `
   <h1 class="page-title">Incidents</h1>
-  <p class="page-sub">Detected pipeline failures &amp; data-quality issues — AI explanations attached.</p>
+  <p class="page-sub">Detected problems in your active source — AI explanations attached.</p>
+
+  @if (!src.active() && src.loaded()) { <app-empty-state /> } @else {
 
   <div class="card">
     @if (!incidents.length) {
@@ -40,19 +44,23 @@ import { IconComponent } from '../../core/icons';
       </table>
     }
   </div>
+  }
   `,
 })
 export class IncidentsComponent implements OnInit {
   incidents: any[] = [];
   expanded = signal<number | null>(null);
   private timer: any;
-  constructor(private api: ApiService, private live: LiveService, private toast: ToastService) {}
+  src = inject(SourceService);
+  constructor(private api: ApiService, private live: LiveService, private toast: ToastService) {
+    effect(() => { this.src.activeId(); if (this.src.loaded()) this.load(); });
+  }
   ngOnInit() {
     this.live.connect();
     this.load();
     this.timer = setInterval(() => this.load(), 8000);
   }
-  load() { this.api.get<any[]>('/incidents').subscribe(i => (this.incidents = i)); }
+  load() { this.api.get<any[]>('/incidents' + this.src.q()).subscribe(i => (this.incidents = i)); }
   resolve(i: any) {
     this.api.post(`/incidents/${i.id}/resolve`).subscribe(() => { this.toast.ok('Incident resolved'); this.load(); });
   }
