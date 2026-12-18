@@ -44,8 +44,10 @@ services:
   spark:
     build: ./spark
     depends_on:
-      - kafka
-      - feeder
+      kafka:
+        condition: service_healthy
+      feeder:
+        condition: service_started
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       API_URL: http://backend:3000
