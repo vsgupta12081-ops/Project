@@ -21,7 +21,7 @@ interface NavItem { path: string; label: string; icon: string }
       <div class="brand"><span class="logo">🛟</span> DataRescue</div>
       <nav class="nav">
         @for (n of nav; track n.path) {
-          <a [routerLink]="n.path" routerLinkActive="active" (click)="menuOpen.set(false)">
+          <a [routerLink]="n.path" routerLinkActive="active" [title]="n.label" [attr.aria-label]="n.label" (click)="menuOpen.set(false)">
             <app-icon [name]="n.icon" /> {{ n.label }}
           </a>
         }
@@ -32,7 +32,7 @@ interface NavItem { path: string; label: string; icon: string }
     </aside>
     <div class="main">
       <header class="topbar">
-        <button class="icon-btn menu-btn" (click)="menuOpen.set(!menuOpen())"><app-icon name="menu" /></button>
+        <button class="icon-btn menu-btn" (click)="menuOpen.set(!menuOpen())" aria-label="Menu" title="Menu"><app-icon name="menu" /></button>
         <span class="badge green"><span class="live-dot"></span> Live</span>
         <span class="muted" style="font-size:13px">{{ pageTitle }}</span>
         <div class="spacer"></div>
@@ -47,17 +47,17 @@ interface NavItem { path: string; label: string; icon: string }
             }
           </select>
           @if (src.active(); as a) {
-            <button class="icon-btn" title="Remove source: {{ a.name }} ({{ src.typeLabel(a.type) }}, {{ a.rows }} rows, {{ a.created_at }})" (click)="src.remove(a.id)"><app-icon name="x" [size]="14" /></button>
+            <button class="icon-btn" aria-label="Remove source" title="Remove source: {{ a.name }} ({{ src.typeLabel(a.type) }}, {{ a.rows }} rows, {{ a.created_at }})" (click)="src.remove(a.id)"><app-icon name="x" [size]="14" /></button>
           }
-          <label class="icon-btn" title="Add file as source" style="cursor:pointer">
+          <label class="icon-btn" aria-label="Add file as source" title="Add file as source" style="cursor:pointer">
             <app-icon name="upload" [size]="15" />
             <input type="file" accept=".csv,.xlsx,.xls,.json" hidden (change)="addFile($event)" />
           </label>
         </div>
-        <button class="icon-btn" (click)="theme.toggle()" title="Toggle theme">
+        <button class="icon-btn" (click)="theme.toggle()" aria-label="Toggle theme" title="Toggle theme">
           <app-icon [name]="theme.dark() ? 'sun' : 'moon'" />
         </button>
-        <button class="icon-btn" routerLink="/alerts" title="Notifications">
+        <button class="icon-btn" routerLink="/alerts" aria-label="Notifications" title="Notifications">
           <app-icon name="bell" />
           @if (unread() > 0) { <span class="dot"></span> }
         </button>

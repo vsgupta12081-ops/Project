@@ -1,4 +1,5 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 // Minimal inline-SVG icon set (Lucide-style paths).
 const PATHS: Record<string, string> = {
@@ -50,10 +51,16 @@ const PATHS: Record<string, string> = {
 @Component({
   selector: 'app-icon',
   standalone: true,
-  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [attr.width]="size" [attr.height]="size" [innerHTML]="path"></svg>`,
+  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [attr.width]="size" [attr.height]="size" [innerHTML]="svg"></svg>`,
 })
 export class IconComponent {
+  private sanitizer = inject(DomSanitizer);
   @Input() name = '';
   @Input() size = 18;
-  get path(): string { return PATHS[this.name] || PATHS['activity']; }
+  get svg(): SafeHtml {
+    const d = PATHS[this.name] || PATHS['activity'];
+    // PATHS entries are raw SVG path data — wrap each command group as <path> markup.
+    const markup = d.split(/(?=M)/).map(p => `<path d="${p}"/>`).join('');
+    return this.sanitizer.bypassSecurityTrustHtml(markup);
+  }
 }
