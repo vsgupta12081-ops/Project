@@ -19,7 +19,6 @@ import { PipelinesComponent } from './pages/pipelines/pipelines.component';
 import { AnalyticsComponent } from './pages/analytics/analytics.component';
 import { HistoryComponent } from './pages/history/history.component';
 import { SettingsComponent } from './pages/settings/settings.component';
-import { StubComponent } from './pages/stub/stub.component';
 
 export const routes: Routes = [
   { path: '', component: LandingComponent },
