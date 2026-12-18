@@ -22,8 +22,8 @@ Chart.register(...registerables);
   </div>
 
   <div class="grid" style="grid-template-columns: 1.5fr 1fr; gap:16px" class="resp2">
-    <div class="card"><strong>Throughput trend</strong><div style="height:240px;margin-top:10px"><canvas #tChart></canvas></div></div>
-    <div class="card"><strong>Incidents by type</strong><div style="height:240px;margin-top:10px"><canvas #iChart></canvas></div></div>
+    <div class="card"><strong>Throughput trend</strong><div style="height:240px;margin-top:10px"><canvas id="tChart"></canvas></div></div>
+    <div class="card"><strong>Incidents by type</strong><div style="height:240px;margin-top:10px"><canvas id="iChart"></canvas></div></div>
   </div>
 
   <div class="card" style="margin-top:16px">

@@ -115,18 +115,18 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
           <p class="muted" style="font-size:12px;margin:4px 0 12px">Pick columns, chart type and filters — like Power BI slicers.</p>
           <div class="grid g3">
             <div><label class="f">Category / X</label>
-              <select class="input" [(ngModel)]="bx"><option value="">— row index —</option>@for (c of catCols(); track c.index) { <option [value]="c.index">{{ c.name }}</option> }</select></div>
+              <select class="input" [(ngModel)]="bx" (change)="drawCustom()"><option value="">— row index —</option>@for (c of catCols(); track c.index) { <option [value]="c.index">{{ c.name }}</option> }</select></div>
             <div><label class="f">Value / Y</label>
-              <select class="input" [(ngModel)]="by"><option value="">— count —</option>@for (c of numCols(); track c.index) { <option [value]="c.index">{{ c.name }}</option> }</select></div>
+              <select class="input" [(ngModel)]="by" (change)="drawCustom()"><option value="">— count —</option>@for (c of numCols(); track c.index) { <option [value]="c.index">{{ c.name }}</option> }</select></div>
             <div><label class="f">Chart type</label>
-              <select class="input" [(ngModel)]="btype">
+              <select class="input" [(ngModel)]="btype" (change)="drawCustom()">
                 <option value="bar">Bar</option><option value="line">Line</option><option value="area">Area</option>
                 <option value="pie">Pie</option><option value="donut">Donut</option><option value="scatter">Scatter</option>
               </select></div>
             <div><label class="f">Filter column</label>
-              <select class="input" [(ngModel)]="fcol"><option value="">— none —</option>@for (c of result()!.columns; track c.index) { <option [value]="c.index">{{ c.name }}</option> }</select></div>
+              <select class="input" [(ngModel)]="fcol" (change)="onFilterCol()"><option value="">— none —</option>@for (c of result()!.columns; track c.index) { <option [value]="c.index">{{ c.name }}</option> }</select></div>
             <div><label class="f">Filter value</label>
-              <select class="input" [(ngModel)]="fval" [disabled]="fcol === ''"><option value="">— all —</option>@for (v of filterValues(); track v) { <option [value]="v">{{ v }}</option> }</select></div>
+              <select class="input" [(ngModel)]="fval" (change)="drawCustom()" [disabled]="fcol === ''"><option value="">— all —</option>@for (v of filterValues(); track v) { <option [value]="v">{{ v }}</option> }</select></div>
             <div style="align-self:end"><button class="btn btn-primary" style="width:100%;justify-content:center" (click)="drawCustom()"><app-icon name="bar-chart" [size]="15" /> Draw chart</button></div>
           </div>
           <div style="height:280px;margin-top:16px"><canvas id="custom-chart"></canvas></div>
@@ -248,7 +248,13 @@ export class CsvAnalyzerComponent implements OnDestroy {
         this.loading.set(false);
         this.result.set(r);
         this.toast.ok(`Analyzed ${r.filename}: ${r.rows} rows, quality ${r.quality}/100`);
-        setTimeout(() => this.drawAutoCharts(), 60);
+        // sensible builder defaults so the custom chart renders immediately
+        const cats = r.columns.filter(c => c.type !== 'number');
+        const nums = r.columns.filter(c => c.type === 'number');
+        this.bx = cats[0]?.index ?? '';
+        this.by = nums[0]?.index ?? '';
+        this.btype = 'bar'; this.fcol = ''; this.fval = '';
+        setTimeout(() => { this.drawAutoCharts(); this.drawCustom(); }, 80);
       },
       error: e => { this.loading.set(false); this.toast.err(e.error?.error || 'Analysis failed'); },
     });
@@ -351,15 +357,21 @@ export class CsvAnalyzerComponent implements OnDestroy {
     }
   }
 
+  onFilterCol() { this.fval = ''; this.drawCustom(); }
+
   drawCustom() {
     const el = document.getElementById('custom-chart') as HTMLCanvasElement | null;
     const r = this.result(); if (!el || !r) return;
-    this.charts.delete('custom-chart');
+    const old = this.charts.get('custom-chart');
+    if (old) { old.destroy(); this.charts.delete('custom-chart'); }
     const data = this.filteredData();
     if (!data.length) { this.toast.err('No rows match the filter'); return; }
 
     const xIdx = this.bx === '' ? null : +this.bx;
     const yIdx = this.by === '' ? null : +this.by;
+    if (this.btype === 'scatter' && (xIdx === null || yIdx === null)) {
+      this.toast.err('Scatter needs both X and Y columns'); return;
+    }
     let labels: string[] = [], vals: number[] = [], scatterData: any[] | null = null;
 
     if (this.btype === 'scatter' && xIdx !== null && yIdx !== null) {
@@ -379,7 +391,7 @@ export class CsvAnalyzerComponent implements OnDestroy {
     }
 
     const colors = this.btype === 'line' || this.btype === 'area' ? '#4f7cff' : PALETTE;
-    const type = (this.btype === 'area' ? 'line' : this.btype) as any;
+    const type = (this.btype === 'area' ? 'line' : this.btype === 'donut' ? 'doughnut' : this.btype) as any;
     const chartData: any = scatterData
       ? { datasets: [{ data: scatterData, backgroundColor: 'rgba(79,124,255,.6)' }] }
       : { labels, datasets: [{
