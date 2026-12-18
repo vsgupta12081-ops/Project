@@ -7,6 +7,10 @@ import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { CsvAnalyzerComponent } from './pages/csv-analyzer/csv-analyzer.component';
 import { MonitoringComponent } from './pages/monitoring/monitoring.component';
 import { SimulatorComponent } from './pages/simulator/simulator.component';
+import { QualityComponent } from './pages/quality/quality.component';
+import { IncidentsComponent } from './pages/incidents/incidents.component';
+import { RecoveryComponent } from './pages/recovery/recovery.component';
+import { QuarantineComponent } from './pages/quarantine/quarantine.component';
 import { StubComponent } from './pages/stub/stub.component';
 
 export const routes: Routes = [
@@ -19,11 +23,11 @@ export const routes: Routes = [
       { path: 'pipelines', component: StubComponent, data: { title: 'Pipelines', icon: 'git-branch' } },
       { path: 'monitoring', component: MonitoringComponent },
       { path: 'csv-analyzer', component: CsvAnalyzerComponent },
-      { path: 'quality', component: StubComponent, data: { title: 'Data Quality', icon: 'shield-check' } },
-      { path: 'incidents', component: StubComponent, data: { title: 'Incidents', icon: 'alert-triangle' } },
+      { path: 'quality', component: QualityComponent },
+      { path: 'incidents', component: IncidentsComponent },
       { path: 'assistant', component: StubComponent, data: { title: 'AI Assistant', icon: 'bot' } },
-      { path: 'recovery', component: StubComponent, data: { title: 'Auto Recovery', icon: 'refresh-cw' } },
-      { path: 'quarantine', component: StubComponent, data: { title: 'Quarantine', icon: 'package-x' } },
+      { path: 'recovery', component: RecoveryComponent },
+      { path: 'quarantine', component: QuarantineComponent },
       { path: 'alerts', component: StubComponent, data: { title: 'Alerts', icon: 'bell' } },
       { path: 'analytics', component: StubComponent, data: { title: 'Analytics', icon: 'bar-chart' } },
       { path: 'reports', component: StubComponent, data: { title: 'Reports', icon: 'file-text' } },

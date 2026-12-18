@@ -53,6 +53,28 @@ router.post('/pipelines/:id/stop', authRequired, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- data quality ----------
+router.get('/quality', authRequired, (req, res) => {
+  const incidents = db.prepare("SELECT type, severity, status FROM incidents").all();
+  const open = incidents.filter(i => i.status === 'open');
+  const quarantined = db.prepare('SELECT COUNT(*) c FROM quarantine').get().c;
+  const repaired = db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action LIKE 'repair.%' AND result='ok'").get().c;
+  const checks = [
+    { name: 'Missing required fields', type: 'bad_data', weight: 20 },
+    { name: 'Duplicate records', type: 'duplicates', weight: 20 },
+    { name: 'Invalid amounts / values', type: 'bad_data', weight: 15 },
+    { name: 'Schema changes', type: 'schema_change', weight: 20 },
+    { name: 'Processing delays / lag', type: 'delay', weight: 10 },
+    { name: 'Volume anomalies', type: 'volume_spike', weight: 10 },
+  ].map(c => {
+    const hits = incidents.filter(i => i.type === c.type);
+    const openHits = hits.filter(i => i.status === 'open').length;
+    return { ...c, incidents: hits.length, open: openHits, status: openHits ? 'fail' : hits.length ? 'warn' : 'pass' };
+  });
+  const score = Math.max(0, Math.min(100, Math.round(100 - open.reduce((s, i) => s + ({ critical: 15, warning: 6 }[i.severity] || 5), 0) - quarantined * 0.5)));
+  res.json({ score, checks, quarantined, repairsApplied: repaired, openIncidents: open.length });
+});
+
 // ---------- incidents / approvals / quarantine / alerts ----------
 router.get('/incidents', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM incidents ORDER BY id DESC LIMIT 200').all()));
 router.post('/incidents/:id/resolve', authRequired, (req, res) => {
