@@ -10,7 +10,7 @@ const sources = require('../sources');
 const { parseUpload, computeAnalysis } = require('../analyze');
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // source filter: ?source=<id> scopes every derived dataset to one source
 function srcId(req) {
@@ -307,7 +307,8 @@ router.get('/sources/:id/analysis', authRequired, (req, res) => {
   if (!s) return res.status(404).json({ error: 'not found' });
   const pay = sources.payloadOf(s);
   if (!pay) return res.status(404).json({ error: 'no stored analysis (not a file source)' });
-  res.json({ ...pay, source: { id: s.id, name: s.name, type: s.type, quality: s.quality, meta: sources.metaOf(s) } });
+  const { cleaned, ...rest } = pay;
+  res.json({ ...rest, source: { id: s.id, name: s.name, type: s.type, quality: s.quality, meta: sources.metaOf(s) } });
 });
 router.get('/sources/:id/cleaned.csv', authRequired, (req, res) => {
   const s = sources.getSource(req.params.id);
@@ -391,3 +392,9 @@ router.delete('/integrations/keys/:id', authRequired, (req, res) => {
 });
 
 module.exports = router;
+
+// friendly error for oversized uploads
+router.use((err, req, res, next) => {
+  if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'File too large — maximum size is 10 MB' });
+  next(err);
+});

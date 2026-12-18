@@ -5,7 +5,8 @@ const db = require('./db');
 const events = require('./events');
 const { parseUpload, computeAnalysis } = require('./analyze');
 
-const PAYLOAD_ROWS = 10000;   // rows kept in DB for re-display/charts
+const PAYLOAD_ROWS = 1000;    // preview/chart rows sent to browser
+const CLEANED_ROWS = 50000; // rows kept for cleaned-file download   // rows kept in DB for re-display/charts
 const QUARANTINE_CAP = 400;   // max bad rows stored per upload
 const INVALID_ROW_CAP = 200;  // risky-drop approval payload cap
 
@@ -88,7 +89,7 @@ function uploadFile(file, userId) {
     filename: file.originalname, headers: a.headers,
     rows: a.rows, returnedRows: a.returnedRows, truncated: a.truncated,
     data: a.data.slice(0, PAYLOAD_ROWS),
-    cleaned: cleaned.slice(0, PAYLOAD_ROWS),
+    cleaned: cleaned.slice(0, CLEANED_ROWS),
     columns: a.columns, issues: { ...a.issues, dupIdx: undefined },
     quality: a.quality, _stats: a._stats,
   };
@@ -134,7 +135,8 @@ function uploadFile(file, userId) {
     .run(sid, 'source.uploaded', 'user', `Uploaded "${file.originalname}": ${a.rows} rows x ${headers.length} cols, quality ${a.quality}/100`);
   events.publish('source', { id: sid, type: 'file', name: src.name });
 
-  return { source: getSource(sid), analysis: payload };
+  const { cleaned: _c, ...pub } = payload;
+  return { source: getSource(sid), analysis: pub };
 }
 
 // ---------- stream source (fed via /api/ingest) ----------

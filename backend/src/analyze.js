@@ -1,5 +1,5 @@
 // File parsing + column analysis shared by /csv/analyze and /api/sources/upload.
-const MAX_DATA_ROWS = 50000;
+const MAX_DATA_ROWS = 100000;
 
 function guessType(vals) {
   if (!vals.length) return 'empty';

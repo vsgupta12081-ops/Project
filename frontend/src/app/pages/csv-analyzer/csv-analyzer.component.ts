@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
@@ -270,6 +270,7 @@ export class CsvAnalyzerComponent implements OnInit, OnDestroy {
   reset() { this.result.set(null); this.destroyCharts(); }
 
   private upload(file: File) {
+    if (file.size > 10 * 1024 * 1024) { this.loading.set(false); this.toast.err('File too large — maximum size is 10 MB'); return; }
     this.loading.set(true);
     // upload creates an active "File" source in the backend
     this.src.upload(file).then(src => {
@@ -311,7 +312,8 @@ export class CsvAnalyzerComponent implements OnInit, OnDestroy {
   }
 
   // ---------- auto charts ----------
-  autoCharts(): any[] {
+  autoCharts = computed(() => this.buildAutoCharts());
+  private buildAutoCharts(): any[] {
     const r = this.result(); if (!r) return [];
     const cats = this.catCols(), nums = this.numCols();
     const charts: any[] = [];
