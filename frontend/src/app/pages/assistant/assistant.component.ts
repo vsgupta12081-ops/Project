@@ -1,7 +1,8 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { SourceService } from '../../core/source.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
 
@@ -39,10 +40,10 @@ interface Msg { role: 'user' | 'assistant'; content: string }
       </div>
 
       <div class="chip-row" style="padding:10px 0;border-top:1px solid var(--border)">
-        <button class="btn btn-sm" (click)="quick('Explain the most recent pipeline incident in detail, including root cause and fix.')">Explain this incident</button>
-        <button class="btn btn-sm" (click)="quick('Summarize my data quality: open incidents, quarantined records and recovery actions.')">Summarize my data</button>
-        <button class="btn btn-sm" (click)="quick('What caused the latest failures and how was it recovered?')">Latest failures</button>
-        <button class="btn btn-sm" (click)="quick('Give me 3 recommendations to improve pipeline reliability.')">Recommendations</button>
+        <button class="btn btn-sm" (click)="quick('Explain the last incident for the active source: root cause and suggested fix.')">Explain this incident</button>
+        <button class="btn btn-sm" (click)="quick('Summarize the active source: row count, quality score, top issues and quarantined rows.')">Summarize my data</button>
+        <button class="btn btn-sm" (click)="quick('What should I fix first in the active source, and why?')">Latest failures</button>
+        <button class="btn btn-sm" (click)="quick('Explain the last incident for the active source.')">Recommendations</button>
       </div>
 
       <div class="row" style="gap:10px">
@@ -57,10 +58,11 @@ export class AssistantComponent implements OnInit {
   messages = signal<Msg[]>([]);
   input = '';
   sending = signal(false);
-  gemini = false;
+  gemini = false; aiStatus: any = null; src = inject(SourceService);
   constructor(private api: ApiService, private toast: ToastService) {}
 
   ngOnInit() {
+    this.api.get<any>('/ai/status').subscribe(s => { this.aiStatus = s; this.gemini = s.configured && s.working; });
     this.api.get<any[]>('/ai/history').subscribe(h => {
       if (h?.length) this.messages.set(h.map(m => ({ role: m.role as any, content: m.content })));
     });
@@ -73,7 +75,7 @@ export class AssistantComponent implements OnInit {
     const history = [...this.messages(), { role: 'user' as const, content: text }];
     this.messages.set(history);
     this.sending.set(true);
-    this.api.post<{ reply: string }>('/ai/chat', { messages: history }).subscribe({
+    this.api.post<{ reply: string }>('/ai/chat', { messages: history, source: this.src.activeId() }).subscribe({
       next: r => { this.messages.update(m => [...m, { role: 'assistant', content: r.reply }]); this.sending.set(false); },
       error: () => { this.sending.set(false); this.toast.err('Assistant unavailable'); },
     });

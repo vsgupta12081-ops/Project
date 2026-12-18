@@ -1,6 +1,7 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, inject } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
+import { SourceService } from '../../core/source.service';
 import { LiveService } from '../../core/live.service';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../core/icons';
@@ -87,6 +88,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     { type: 'delay', label: 'Add delay', desc: 'Pipeline slows down → lag detection', icon: 'clock' },
   ];
 
+  src = inject(SourceService);
   constructor(private api: ApiService, private liveService: LiveService, private toast: ToastService) {}
 
   ngOnInit() {
@@ -112,7 +114,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this.api.post('/simulator/stop-pipeline').subscribe(() => { this.pipeStatus.set('stopped'); this.toast.info('Pipeline stopped — watching for auto-recovery restart'); setTimeout(() => this.refreshStatus(), 3000); });
   }
   startPipe() {
-    this.api.post('/simulator/start-pipeline').subscribe(() => { this.pipeStatus.set('running'); this.toast.ok('Pipeline started'); this.refreshStatus(); });
+    this.api.post('/simulator/start-pipeline').subscribe((srcRow:any) => { this.pipeStatus.set('running'); if (srcRow?.id) this.src.select(srcRow.id); this.toast.ok('Simulated stream started — now the active source'); this.refreshStatus(); });
   }
   preview(e: any): string {
     const p = e.payload || {};

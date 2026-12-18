@@ -62,9 +62,9 @@ import { IconComponent } from '../../core/icons';
 })
 export class SettingsComponent implements OnInit {
   name = '';
-  gemini = false;
+  gemini = false; aiStatus: any = null;
   constructor(public auth: AuthService, public theme: ThemeService, private api: ApiService, private toast: ToastService) {}
-  ngOnInit() { this.name = this.auth.user()?.name || ''; }
+  ngOnInit() { this.name = this.auth.user()?.name || ''; this.api.get<any>('/ai/status').subscribe(s => { this.aiStatus = s; this.gemini = s.configured && s.working; }); }
   saveProfile() {
     // profile update endpoint can be added; for MVP just confirm
     this.toast.info('Profile saved locally (server-side update coming soon)');

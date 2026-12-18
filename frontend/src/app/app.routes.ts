@@ -19,6 +19,7 @@ import { PipelinesComponent } from './pages/pipelines/pipelines.component';
 import { AnalyticsComponent } from './pages/analytics/analytics.component';
 import { HistoryComponent } from './pages/history/history.component';
 import { SettingsComponent } from './pages/settings/settings.component';
+import { SystemComponent } from './pages/system/system.component';
 
 export const routes: Routes = [
   { path: '', component: LandingComponent },
@@ -42,6 +43,7 @@ export const routes: Routes = [
       { path: 'simulator', component: SimulatorComponent },
       { path: 'integrations', component: IntegrationsComponent },
       { path: 'settings', component: SettingsComponent },
+      { path: 'system', component: SystemComponent },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],
   },
