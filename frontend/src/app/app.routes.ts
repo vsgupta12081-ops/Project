@@ -11,6 +11,10 @@ import { QualityComponent } from './pages/quality/quality.component';
 import { IncidentsComponent } from './pages/incidents/incidents.component';
 import { RecoveryComponent } from './pages/recovery/recovery.component';
 import { QuarantineComponent } from './pages/quarantine/quarantine.component';
+import { AssistantComponent } from './pages/assistant/assistant.component';
+import { AlertsComponent } from './pages/alerts/alerts.component';
+import { ReportsComponent } from './pages/reports/reports.component';
+import { IntegrationsComponent } from './pages/integrations/integrations.component';
 import { StubComponent } from './pages/stub/stub.component';
 
 export const routes: Routes = [
@@ -25,15 +29,15 @@ export const routes: Routes = [
       { path: 'csv-analyzer', component: CsvAnalyzerComponent },
       { path: 'quality', component: QualityComponent },
       { path: 'incidents', component: IncidentsComponent },
-      { path: 'assistant', component: StubComponent, data: { title: 'AI Assistant', icon: 'bot' } },
+      { path: 'assistant', component: AssistantComponent },
       { path: 'recovery', component: RecoveryComponent },
       { path: 'quarantine', component: QuarantineComponent },
-      { path: 'alerts', component: StubComponent, data: { title: 'Alerts', icon: 'bell' } },
+      { path: 'alerts', component: AlertsComponent },
       { path: 'analytics', component: StubComponent, data: { title: 'Analytics', icon: 'bar-chart' } },
-      { path: 'reports', component: StubComponent, data: { title: 'Reports', icon: 'file-text' } },
+      { path: 'reports', component: ReportsComponent },
       { path: 'history', component: StubComponent, data: { title: 'History', icon: 'history' } },
       { path: 'simulator', component: SimulatorComponent },
-      { path: 'integrations', component: StubComponent, data: { title: 'Integrations', icon: 'plug' } },
+      { path: 'integrations', component: IntegrationsComponent },
       { path: 'settings', component: StubComponent, data: { title: 'Settings', icon: 'settings' } },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],

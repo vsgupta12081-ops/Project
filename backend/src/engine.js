@@ -34,6 +34,13 @@ function raiseIncident(type, severity, title, detail) {
     .run(title, detail, severity === 'critical' ? 'error' : severity);
   const inc = db.prepare('SELECT * FROM incidents WHERE id = ?').get(r.lastInsertRowid);
   events.publish('incident', inc);
+  // outbound webhook alert (if configured)
+  if (process.env.WEBHOOK_URL) {
+    fetch(process.env.WEBHOOK_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, severity, detail, ts: Date.now() }),
+    }).catch(() => {});
+  }
   // AI explanation is async; attach when ready
   explain(`${type} incident on pipeline ${PIPELINE.name}: ${detail}`).then(ai => {
     db.prepare('UPDATE incidents SET detail = detail || ? WHERE id = ?')
