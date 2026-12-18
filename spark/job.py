@@ -27,7 +27,7 @@ spark.sparkContext.setLogLevel("WARN")
 
 schema = (
     "id STRING, customer STRING, amount DOUBLE, currency STRING, "
-    "items INT, ts STRING, new_field DOUBLE"
+    "items INT, ts STRING, new_field_xyz DOUBLE"
 )
 
 
@@ -39,7 +39,7 @@ def check(rec):
         problems.append("invalid_amount")
     if not rec.get("customer"):
         problems.append("missing_field")
-    if rec.get("new_field") is not None:
+    if rec.get("new_field_xyz") is not None:
         problems.append("schema_change")
     return problems
 
@@ -80,7 +80,6 @@ stream = (
     .selectExpr("CAST(value AS STRING) AS json")
     .selectExpr(f"from_json(json, '{schema}') AS e")
     .select("e.*")
-    .dropDuplicates(["id"])
 )
 
 query = (
