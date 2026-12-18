@@ -1,6 +1,7 @@
 # PROGRESS
 
 ## Done
+- Milestone 6: render.yaml finalized for single-service deploy (build frontend+backend deps, start node directly, NODE_VERSION=22, JWT_SECRET auto-generated, DATA_DIR=/tmp). Deploy steps documented in README.
 - Milestone 5: AI Assistant chat page (history, quick-action prompts, Gemini/mock), Alerts page (levels, mark read/all, webhook via WEBHOOK_URL env), Reports page (CSV export + print-to-PDF for incidents/quarantine/audit), Integrations page (API key CRUD, curl/Python/JS examples for /api/ingest).
 - Milestone 4: Data Quality page (score gauge, 6 check types, repairs/quarantine stats via new /api/quality), Incidents page (expandable AI explanations, resolve), Auto Recovery page (approval queue approve/reject + recovery audit log), Quarantine page (bad records table, release).
 - Milestone 3: Live Monitoring page (WS-driven KPIs, rolling throughput/latency chart, live event stream) + Data Simulator page (fault injection buttons: bad data, duplicates, schema, delay; start/stop pipeline; activity feed). Shared LiveService WS client with auto-reconnect. Engine: respects stopped status, auto-restarts after 6s, delay-fault lag detection.
@@ -13,7 +14,6 @@
 - /api/ingest API-key endpoint, /health
 
 ## Pending
-- Milestone 6: Render deploy verification + README polish
 - Milestone 7: Kafka+Spark full mode, Analytics/History/Settings/Pipelines pages, tests, CI
 
 ## Run

@@ -25,12 +25,17 @@ Open http://localhost:4200 → **Demo Login** → dashboard goes live.
 
 ## Deploy to Render (free, public link)
 
-1. Push this repo to GitHub.
-2. Render dashboard → **New → Blueprint** → connect repo (uses `render.yaml`).
-3. Set `GEMINI_API_KEY` in Environment (optional).
-4. Open `https://datarescue.onrender.com` → Demo Login → inject faults from Data Simulator.
+1. Push this repo to GitHub (already done: `vsgupta12081-ops/Project`).
+2. Go to https://render.com → sign up/login (GitHub login is fastest).
+3. Dashboard → **New → Blueprint** → connect `vsgupta12081-ops/Project`.
+4. Render reads `render.yaml` — click **Apply**.
+5. When prompted, add env var `GEMINI_API_KEY` (optional — app works without it).
+6. Wait ~5–10 min for build+deploy. Your URL is:
+   `https://datarescue.onrender.com` (or `https://datarescue-xxxx.onrender.com` if the name was taken — Render shows the exact URL on the service page).
+7. Open the URL → **Demo Login** → dashboard is live.
+8. First visit after idle may take ~30s (free tier cold start) — just refresh.
 
-Health check: `GET /health`. API docs: `/docs`.
+Health check: `GET /health`. API docs: `/docs`. WebSocket: `wss://<host>/ws`.
 
 ## Modes
 
