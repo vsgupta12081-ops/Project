@@ -229,3 +229,21 @@ pre.code {
   padding: 14px; font-size: 12px; overflow-x: auto; color: var(--text);
 }
 .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- mobile / small screens ---------- */
+@media (max-width: 640px) {
+  .content { padding: 12px; }
+  .topbar { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+  .topbar select.input { max-width: 150px !important; font-size: 11px !important; }
+  .topbar .badge.green { display: none; }
+  .avatar { width: 32px; height: 32px; font-size: 12px; }
+  .icon-btn { width: 34px; height: 34px; }
+  .card { overflow-x: auto; }
+  .table { min-width: 560px; }
+  .g2, .g3, .g4 { grid-template-columns: 1fr !important; }
+  .row { flex-wrap: wrap; }
+  .landing nav { padding: 14px 16px; flex-wrap: wrap; }
+  .hero { padding: 20px 16px; }
+  .features { padding: 20px 16px 40px; }
+  .auth-card { padding: 22px; }
+}
