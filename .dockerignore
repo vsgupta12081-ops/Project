@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.angular/
+data/
+*.db
+*.db-journal
+.env
+.env.local
+.git/
+.vscode/
+.idea/
+coverage/
+Dockerfile*
+docker-compose*.yml

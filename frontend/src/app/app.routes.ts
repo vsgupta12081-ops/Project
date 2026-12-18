@@ -1,0 +1,35 @@
+import { Routes } from '@angular/router';
+import { authGuard } from './core/auth.guard';
+import { ShellComponent } from './layout/shell.component';
+import { LandingComponent } from './pages/landing/landing.component';
+import { LoginComponent } from './pages/login/login.component';
+import { DashboardComponent } from './pages/dashboard/dashboard.component';
+import { StubComponent } from './pages/stub/stub.component';
+
+export const routes: Routes = [
+  { path: '', component: LandingComponent },
+  { path: 'login', component: LoginComponent },
+  {
+    path: '', component: ShellComponent, canActivate: [authGuard],
+    children: [
+      { path: 'dashboard', component: DashboardComponent },
+      { path: 'pipelines', component: StubComponent, data: { title: 'Pipelines', icon: 'git-branch' } },
+      { path: 'monitoring', component: StubComponent, data: { title: 'Live Monitoring', icon: 'activity' } },
+      { path: 'csv-analyzer', component: StubComponent, data: { title: 'CSV Analyzer', icon: 'file-spreadsheet' } },
+      { path: 'quality', component: StubComponent, data: { title: 'Data Quality', icon: 'shield-check' } },
+      { path: 'incidents', component: StubComponent, data: { title: 'Incidents', icon: 'alert-triangle' } },
+      { path: 'assistant', component: StubComponent, data: { title: 'AI Assistant', icon: 'bot' } },
+      { path: 'recovery', component: StubComponent, data: { title: 'Auto Recovery', icon: 'refresh-cw' } },
+      { path: 'quarantine', component: StubComponent, data: { title: 'Quarantine', icon: 'package-x' } },
+      { path: 'alerts', component: StubComponent, data: { title: 'Alerts', icon: 'bell' } },
+      { path: 'analytics', component: StubComponent, data: { title: 'Analytics', icon: 'bar-chart' } },
+      { path: 'reports', component: StubComponent, data: { title: 'Reports', icon: 'file-text' } },
+      { path: 'history', component: StubComponent, data: { title: 'History', icon: 'history' } },
+      { path: 'simulator', component: StubComponent, data: { title: 'Data Simulator', icon: 'flask-conical' } },
+      { path: 'integrations', component: StubComponent, data: { title: 'Integrations', icon: 'plug' } },
+      { path: 'settings', component: StubComponent, data: { title: 'Settings', icon: 'settings' } },
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

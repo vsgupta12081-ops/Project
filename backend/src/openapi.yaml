@@ -1,0 +1,55 @@
+openapi: 3.0.3
+info:
+  title: DataRescue API
+  version: 0.1.0
+  description: AI Data Pipeline Monitoring, CSV Analytics and Auto Recovery Platform
+servers:
+  - url: /api
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: OK }
+  /auth/login:
+    post:
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: JWT token + user }
+  /auth/demo:
+    post:
+      summary: One-click demo login
+      responses:
+        '200': { description: JWT token + demo user }
+  /ingest:
+    post:
+      summary: Open ingest endpoint (API-key protected)
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                events:
+                  type: array
+                  items: { type: object }
+                pipeline: { type: string }
+      responses:
+        '200': { description: Events accepted }
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key

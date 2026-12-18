@@ -1,0 +1,28 @@
+version: "3.9"
+# Demo mode: single web service. Full mode (Kafka+Spark) is added in milestone 7.
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    environment:
+      - MODE=demo
+      - PORT=3000
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DATA_DIR=/app/data
+    volumes:
+      - backend-data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "4200:4200"
+    environment:
+      - MODE=demo
+    # dev server only; production uses backend-served static build
+    command: ["npx", "ng", "serve", "--host", "0.0.0.0", "--proxy-config", "proxy.conf.json"]
+
+volumes:
+  backend-data:

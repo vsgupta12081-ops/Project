@@ -1,0 +1,22 @@
+# Render blueprint - deploys DataRescue as ONE web service (demo mode).
+# Backend serves the built Angular app; SQLite data lives in memory-friendly
+# ephemeral disk (seed data re-created on boot for MVP).
+services:
+  - type: web
+    name: datarescue
+    runtime: node
+    plan: free
+    rootDir: .
+    buildCommand: npm --prefix backend install && npm --prefix frontend install && npm --prefix frontend run build
+    startCommand: cd backend && npm install --omit=dev && node src/index.js
+    envVars:
+      - key: MODE
+        value: demo
+      - key: PORT
+        value: 3000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATA_DIR
+        value: /tmp/datarescue

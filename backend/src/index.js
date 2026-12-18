@@ -1,0 +1,54 @@
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const express = require('express');
+const cors = require('cors');
+const { WebSocketServer } = require('ws');
+const YAML = require('yaml');
+const swaggerUi = require('swagger-ui-express');
+
+const authRoutes = require('./routes/auth');
+const apiRoutes = require('./routes/api');
+const engine = require('./engine');
+const events = require('./events');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const MODE = process.env.MODE || 'demo';
+
+app.use(cors());
+app.use(express.json({ limit: '25mb' }));
+
+app.use('/api/auth', authRoutes);
+app.use('/api', apiRoutes);
+
+// Swagger UI at /docs (OpenAPI yaml at /openapi.yaml)
+const specPath = path.join(__dirname, 'openapi.yaml');
+if (fs.existsSync(specPath)) {
+  const spec = YAML.parse(fs.readFileSync(specPath, 'utf8'));
+  app.get('/openapi.yaml', (req, res) => res.type('application/yaml').send(fs.readFileSync(specPath)));
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
+}
+
+// Serve built Angular app in production / demo deploy
+const distDir = path.join(__dirname, '..', '..', 'frontend', 'dist', 'frontend', 'browser');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get(/^(?!\/api|\/docs|\/openapi|\/health|\/ws).*/, (req, res) => res.sendFile(path.join(distDir, 'index.html')));
+}
+
+// HTTP server + WebSocket
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws' });
+wss.on('connection', (ws) => {
+  const unsub = events.subscribe((msg) => { if (ws.readyState === 1) ws.send(msg); });
+  ws.on('close', unsub);
+  ws.send(JSON.stringify({ topic: 'hello', payload: { mode: MODE }, ts: Date.now() }));
+});
+
+app.get('/health', (req, res) => res.json({ ok: true, mode: MODE }));
+
+server.listen(PORT, () => {
+  console.log(`DataRescue backend (${MODE} mode) on http://localhost:${PORT}`);
+  if (MODE === 'demo') engine.start();
+});

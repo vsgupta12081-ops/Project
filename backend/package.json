@@ -1,0 +1,25 @@
+{
+  "name": "datarescue-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DataRescue API - monitoring, recovery, CSV analytics, AI assistant",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "build": "node -e \"console.log('Backend is plain JS - nothing to build')\"",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.21.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "swagger-ui-express": "^5.0.1",
+    "ws": "^8.18.0",
+    "yaml": "^2.7.0"
+  }
+}
