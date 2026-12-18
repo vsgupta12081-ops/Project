@@ -45,7 +45,7 @@ Chart.register(...registerables);
   <div class="grid" style="grid-template-columns: 1.5fr 1fr; gap:16px" class="resp2">
     <div class="card">
       <strong>Live throughput &amp; latency</strong>
-      <div style="height:280px;margin-top:12px"><canvas #liveChart></canvas></div>
+      <div style="height:280px;margin-top:12px;position:relative"><canvas #liveChart></canvas></div>
     </div>
     <div class="card">
       <strong>Live event stream</strong>

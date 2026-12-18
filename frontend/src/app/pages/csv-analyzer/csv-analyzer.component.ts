@@ -92,7 +92,7 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
                     <button class="btn btn-sm" style="padding:2px 8px" title="Download PNG" (click)="exportPng(c.canvasId, c.title)"><app-icon name="download" [size]="12" /></button>
                   }
                 </div>
-                @if (c.canvasId) { <div style="height:190px"><canvas [id]="c.canvasId"></canvas></div> }
+                @if (c.canvasId) { <div style="height:190px;position:relative"><canvas [id]="c.canvasId"></canvas></div> }
                 @else {
                   <div style="height:190px;overflow:auto"><table class="table" style="font-size:11px">
                     <tr><th></th>@for (h of c.heatCols; track h) { <th>{{ h }}</th> }</tr>
@@ -130,7 +130,7 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
               <select class="input" [(ngModel)]="fval" (change)="drawCustom()" [disabled]="fcol === ''"><option value="">— all —</option>@for (v of filterValues(); track v) { <option [value]="v">{{ v }}</option> }</select></div>
             <div style="align-self:end"><button class="btn btn-primary" style="width:100%;justify-content:center" (click)="drawCustom()"><app-icon name="bar-chart" [size]="15" /> Draw chart</button></div>
           </div>
-          <div style="height:280px;margin-top:16px"><canvas id="custom-chart"></canvas></div>
+          <div style="height:280px;margin-top:16px;position:relative"><canvas id="custom-chart"></canvas></div>
         </div>
       </div>
 

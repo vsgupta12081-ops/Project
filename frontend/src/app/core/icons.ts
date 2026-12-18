@@ -55,12 +55,19 @@ const PATHS: Record<string, string> = {
 })
 export class IconComponent {
   private sanitizer = inject(DomSanitizer);
+  private cache = new Map<string, SafeHtml>();
   @Input() name = '';
   @Input() size = 18;
   get svg(): SafeHtml {
-    const d = PATHS[this.name] || PATHS['activity'];
-    // PATHS entries are raw SVG path data — wrap each command group as <path> markup.
-    const markup = d.split(/(?=M)/).map(p => `<path d="${p}"/>`).join('');
-    return this.sanitizer.bypassSecurityTrustHtml(markup);
+    // Must return a STABLE object — a new SafeHtml each CD cycle makes
+    // [innerHTML] rewrite the DOM, which re-triggers change detection forever.
+    let h = this.cache.get(this.name);
+    if (!h) {
+      const d = PATHS[this.name] || PATHS['activity'];
+      const markup = d.split(/(?=M)/).map(p => `<path d="${p}"/>`).join('');
+      h = this.sanitizer.bypassSecurityTrustHtml(markup);
+      this.cache.set(this.name, h);
+    }
+    return h;
   }
 }

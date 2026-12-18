@@ -122,7 +122,7 @@ Chart.register(...registerables);
         <strong>Activity — {{ src.active()?.name || 'all sources' }}</strong>
         <span class="muted" style="font-size:12px"><span class="live-dot"></span> live</span>
       </div>
-      <div style="height:260px"><canvas #chart></canvas></div>
+      <div style="height:260px;position:relative"><canvas #chart></canvas></div>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
