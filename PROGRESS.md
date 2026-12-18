@@ -14,3 +14,11 @@
 ## Run
 - Demo: `cd backend && node src/index.js` (serves frontend/dist)
 - Full: `docker compose -f docker-compose.full.yml up --build` -> http://localhost:4200
+
+
+## Source-centric rework (final)
+- Active Source concept: per-user sources (file/stream/simulated), topbar selector, ?source= filtering on all endpoints, localStorage persistence, derived data deleted with source.
+- File uploads derive quality findings, quarantine rows, incidents, alerts, audit, approval queue (risky fixes), cleaned-file download.
+- Pages: guided start on dashboard, pipeline table + KPI explainers, empty states everywhere, System page with architecture diagram + mode badge.
+- AI: gemini-2.0-flash, real error reporting, /api/ai/status, source-aware chat context.
+- Smoke: backend/test/smoke2.mjs — 14/14 demo mode, 13/14 full mode (empty-workspace N/A on live full-mode DB).
