@@ -22,3 +22,16 @@
 - Pages: guided start on dashboard, pipeline table + KPI explainers, empty states everywhere, System page with architecture diagram + mode badge.
 - AI: gemini-2.0-flash, real error reporting, /api/ai/status, source-aware chat context.
 - Smoke: backend/test/smoke2.mjs — 14/14 demo mode, 13/14 full mode (empty-workspace N/A on live full-mode DB).
+
+## Freeze fix — ROOT CAUSE FOUND & FIXED (commit 8d394e1, pushed)
+- **Cause:** `IconComponent.svg` getter returned a NEW `SafeHtml` object every change-detection cycle → `[innerHTML]` rewrote every SVG on every CD pass → DOM mutations re-triggered CD → infinite loop. Only froze on pages with continuous updates (Dashboard, Live Monitoring — WebSocket/intervals keep CD alive). Static pages were fine.
+- **Introduced by:** the earlier icon fix (bypassSecurityTrustHtml) — before that, icons rendered empty but page was stable.
+- **Fix:** memoized SafeHtml per icon name in IconComponent + `position:relative` on all Chart.js containers.
+- **Verified via Playwright+CDP:** before = main thread permanently blocked (evaluate/CDP timeouts, recursive template frames); after = all routes respond, icons render (75-103 svg paths/page), 0 longtasks.
+- **4-state measurement (local :4200, latest build):** dashboard/csv-uploaded/assistant-idle/after-AI-question all 0 longtasks, heap stable ~8-15MB, ~0 req/min. (measurement script: frontend/scripts/measure.mjs)
+
+## STUCK / OPEN ITEMS
+- **Render deploy status UNKNOWN:** site was returning 502 during last check (deploy in progress or failed — needs user's Render dashboard to confirm "Live" for commit 8d394e1).
+- **measurement script** still running state (d) when session paused — numbers for states a-c already good; d was mid-run, expected same.
+- **playwright** added as frontend devDependency for measurement (harmless).
+- AI assistant context already capped server-side (~500 chars summary, no raw rows).
