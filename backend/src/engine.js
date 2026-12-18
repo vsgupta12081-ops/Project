@@ -13,6 +13,8 @@ let delayIncidentRaised = false;
 
 const PIPELINE = { id: 1, name: 'ecommerce-orders', source: 'demo-simulator' };
 const stats = { processed: 0, quarantined: 0, duplicates: 0, bad: 0, latencyMs: 120 };
+let activeSourceId = null;
+let sourceName = PIPELINE.name;
 
 function ensurePipeline() {
   let p = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(PIPELINE.id);
@@ -23,8 +25,8 @@ function ensurePipeline() {
 }
 
 function logAudit(action, detail, result = 'ok') {
-  db.prepare('INSERT INTO audit_log (action, actor, detail, result) VALUES (?, ?, ?, ?)')
-    .run(action, 'recovery-worker', detail, result);
+  db.prepare('INSERT INTO audit_log (source_id, action, actor, detail, result) VALUES (?, ?, ?, ?, ?)')
+    .run(activeSourceId, action, 'recovery-worker', detail, result);
 }
 
 function raiseIncident(type, severity, title, detail) {
@@ -32,10 +34,10 @@ function raiseIncident(type, severity, title, detail) {
   const existing = db.prepare("SELECT * FROM incidents WHERE pipeline_id = ? AND type = ? AND status = 'open'")
     .get(PIPELINE.id, type);
   if (existing) return existing;
-  const r = db.prepare('INSERT INTO incidents (pipeline_id, type, severity, title, detail) VALUES (?, ?, ?, ?, ?)')
-    .run(PIPELINE.id, type, severity, title, detail);
-  db.prepare('INSERT INTO alerts (title, message, level) VALUES (?, ?, ?)')
-    .run(title, detail, severity === 'critical' ? 'error' : severity);
+  const r = db.prepare('INSERT INTO incidents (pipeline_id, source_id, type, severity, title, detail) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(PIPELINE.id, activeSourceId, type, severity, title, detail);
+  db.prepare('INSERT INTO alerts (source_id, title, message, level) VALUES (?, ?, ?, ?)')
+    .run(activeSourceId, title, detail, severity === 'critical' ? 'error' : severity);
   const inc = db.prepare('SELECT * FROM incidents WHERE id = ?').get(r.lastInsertRowid);
   events.publish('incident', inc);
   // outbound webhook alert (if configured)
@@ -55,8 +57,8 @@ function raiseIncident(type, severity, title, detail) {
 }
 
 function quarantineRecord(reason, raw) {
-  db.prepare('INSERT INTO quarantine (pipeline_id, reason, raw) VALUES (?, ?, ?)')
-    .run(PIPELINE.id, reason, typeof raw === 'string' ? raw : JSON.stringify(raw));
+  db.prepare('INSERT INTO quarantine (pipeline_id, source_id, reason, raw) VALUES (?, ?, ?, ?)')
+    .run(PIPELINE.id, activeSourceId, reason, typeof raw === 'string' ? raw : JSON.stringify(raw));
   stats.quarantined++;
   db.prepare('UPDATE pipelines SET records_quarantined = records_quarantined + 1 WHERE id = ?').run(PIPELINE.id);
   events.publish('quarantine', { reason, raw });
@@ -78,8 +80,8 @@ function safeRepair(what, fn) {
 }
 
 function riskyAction(action, description, payload) {
-  db.prepare('INSERT INTO approvals (action, description, payload) VALUES (?, ?, ?)')
-    .run(action, description, JSON.stringify(payload));
+  db.prepare('INSERT INTO approvals (source_id, action, description, payload) VALUES (?, ?, ?, ?)')
+    .run(activeSourceId, action, description, JSON.stringify(payload));
   logAudit('approval.requested', description);
   events.publish('approval', { action, description });
 }
@@ -223,5 +225,12 @@ function stop() {
   logAudit('engine.stop', 'Demo streaming engine stopped');
 }
 
-module.exports = { start, stop, injectFault, clearFault, stats, PIPELINE,
+function attachSource(src) {
+  activeSourceId = src ? src.id : null;
+  sourceName = src ? src.name : PIPELINE.name;
+  ensurePipeline();
+  db.prepare('UPDATE pipelines SET name=? WHERE id=?').run(sourceName, PIPELINE.id);
+}
+
+module.exports = { start, stop, attachSource, injectFault, clearFault, stats, PIPELINE,
   _test: { runChecks, genRecord } };

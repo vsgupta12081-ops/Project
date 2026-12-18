@@ -4,11 +4,33 @@ const multer = require('multer');
 const db = require('../db');
 const { authRequired, apiKeyRequired } = require('../auth');
 const engine = require('../engine');
-const { explain, chat } = require('../gemini');
+const { explain, chat, status: aiStatus } = require('../gemini');
 const events = require('../events');
+const sources = require('../sources');
+const { parseUpload, computeAnalysis } = require('../analyze');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+// source filter: ?source=<id> scopes every derived dataset to one source
+function srcId(req) {
+  const s = parseInt(req.query.source, 10);
+  return Number.isFinite(s) ? s : null;
+}
+function scoped(table, req, extra = '') {
+  const sid = srcId(req);
+  return sid ? `SELECT * FROM ${table} WHERE source_id = ? ${extra}` : `SELECT * FROM ${table} ${extra}`;
+}
+function scopedAll(table, req, extra = '') {
+  const sid = srcId(req);
+  const sql = sid ? `SELECT * FROM ${table} WHERE source_id = ? ${extra}` : `SELECT * FROM ${table} ${extra}`;
+  return sid ? db.prepare(sql).all(sid) : db.prepare(sql).all();
+}
+function scopedCount(table, req, extra = '') {
+  const sid = srcId(req);
+  const sql = sid ? `SELECT COUNT(*) c FROM ${table} WHERE source_id = ? ${extra}` : `SELECT COUNT(*) c FROM ${table} ${extra}`;
+  return (sid ? db.prepare(sql).get(sid) : db.prepare(sql).get()).c;
+}
 
 // ---------- meta ----------
 router.get('/health', (req, res) => res.json({ ok: true, mode: process.env.MODE || 'demo', ts: Date.now() }));
@@ -16,6 +38,25 @@ router.get('/mode', (req, res) => res.json({ mode: process.env.MODE || 'demo', d
 
 // ---------- dashboard ----------
 router.get('/dashboard', authRequired, (req, res) => {
+  const sid = srcId(req);
+  const src = sid ? sources.getSource(sid) : null;
+  if (src) {
+    // source-scoped view: the "pipeline" is the source itself
+    const openInc = scopedCount('incidents', req, "AND status='open'");
+    const q = scopedCount('quarantine', req);
+    const pend = scopedCount('approvals', req, "AND status='pending'");
+    const lastInc = db.prepare(sid ? "SELECT created_at FROM incidents WHERE source_id=? ORDER BY id DESC LIMIT 1" : "SELECT created_at FROM incidents ORDER BY id DESC LIMIT 1").get(...(sid ? [sid] : []));
+    const lastAudit = db.prepare(sid ? "SELECT action, detail, created_at, result FROM audit_log WHERE source_id=? ORDER BY id DESC LIMIT 1" : "SELECT action, detail, created_at, result FROM audit_log ORDER BY id DESC LIMIT 1").get(...(sid ? [sid] : []));
+    res.json({
+      source: { id: src.id, name: src.name, type: src.type, rows: src.rows, cols: src.cols, quality: src.quality, status: src.status, created_at: src.created_at, meta: sources.metaOf(src) },
+      pipelines: src.type === 'file' ? [] : [{ id: src.id, name: src.name, source: src.type, status: src.status === 'stopped' ? 'stopped' : 'running', records_processed: src.rows, records_quarantined: q, last_error: null }],
+      openIncidents: openInc, quarantined: q, pendingApprovals: pend,
+      recordsProcessed: src.type === 'file' ? src.rows : (sources.metaOf(src).events || 0),
+      lastIncidentAt: lastInc?.created_at || null,
+      lastRecovery: lastAudit ? { action: lastAudit.action, detail: lastAudit.detail, at: lastAudit.created_at, result: lastAudit.result } : null,
+    });
+    return;
+  }
   const p = db.prepare('SELECT * FROM pipelines ORDER BY id').all();
   const openInc = db.prepare("SELECT COUNT(*) c FROM incidents WHERE status='open'").get().c;
   const q = db.prepare('SELECT COUNT(*) c FROM quarantine').get().c;
@@ -24,7 +65,17 @@ router.get('/dashboard', authRequired, (req, res) => {
   res.json({ pipelines: p, openIncidents: openInc, quarantined: q, pendingApprovals: pend, recordsProcessed: processed });
 });
 router.get('/metrics/history', authRequired, (req, res) => {
-  // In demo mode we synthesize a plausible series; full mode reads from metrics store.
+  const sid = srcId(req);
+  if (sid) {
+    // per-hour incident + quarantine events for this source (last 24h)
+    const rows = db.prepare(sid
+      ? "SELECT strftime('%H:00', created_at) bucket, COUNT(*) c FROM incidents WHERE source_id=? AND created_at > datetime('now','-24 hours') GROUP BY bucket ORDER BY bucket"
+      : "SELECT strftime('%H:00', created_at) bucket, COUNT(*) c FROM incidents WHERE created_at > datetime('now','-24 hours') GROUP BY bucket ORDER BY bucket").all(...(sid ? [sid] : []));
+    const byBucket = Object.fromEntries(rows.map(r => [r.bucket, r.c]));
+    const hours = [...Array(24)].map((_, i) => new Date(Date.now() - (23 - i) * 3600e3).toISOString().slice(11, 13) + ':00');
+    res.json(hours.map(h => ({ t: h, throughput: byBucket[h] || 0, latency: 0 })));
+    return;
+  }
   const now = Date.now();
   const pts = Array.from({ length: 30 }, (_, i) => ({
     t: now - (29 - i) * 60000,
@@ -35,7 +86,17 @@ router.get('/metrics/history', authRequired, (req, res) => {
 });
 
 // ---------- pipelines ----------
-router.get('/pipelines', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM pipelines ORDER BY id').all()));
+router.get('/pipelines', authRequired, (req, res) => {
+  const sid = srcId(req);
+  if (sid) {
+    const src = sources.getSource(sid);
+    if (!src) return res.json([]);
+    const q = scopedCount('quarantine', req);
+    res.json([{ id: src.id, name: src.name, source: src.type, status: src.status === 'stopped' ? 'stopped' : 'running', records_processed: src.rows, records_quarantined: q, last_error: null }]);
+    return;
+  }
+  res.json(db.prepare('SELECT * FROM pipelines ORDER BY id').all());
+});
 router.post('/pipelines', authRequired, (req, res) => {
   const { name, source } = req.body || {};
   if (!name) return res.status(400).json({ error: 'name required' });
@@ -55,10 +116,28 @@ router.post('/pipelines/:id/stop', authRequired, (req, res) => {
 
 // ---------- data quality ----------
 router.get('/quality', authRequired, (req, res) => {
-  const incidents = db.prepare("SELECT type, severity, status FROM incidents").all();
-  const open = incidents.filter(i => i.status === 'open');
-  const quarantined = db.prepare('SELECT COUNT(*) c FROM quarantine').get().c;
-  const repaired = db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action LIKE 'repair.%' AND result='ok'").get().c;
+  const sid = srcId(req);
+  const src = sid ? sources.getSource(sid) : null;
+  if (src && src.type === 'file') {
+    // stored analysis report for the uploaded file
+    const m = sources.metaOf(src);
+    const pay = sources.payloadOf(src);
+    const checks = [
+      { name: 'Missing values', type: 'bad_data', weight: 20, incidents: 0, open: 0, status: (m.missingPct || 0) > 10 ? 'fail' : (m.missingPct || 0) > 2 ? 'warn' : 'pass' },
+      { name: 'Duplicate rows', type: 'duplicates', weight: 20, incidents: 0, open: 0, status: (m.dupPct || 0) > 5 ? 'fail' : (m.dupPct || 0) > 0 ? 'warn' : 'pass' },
+      { name: 'Invalid values', type: 'bad_data', weight: 15, incidents: 0, open: 0, status: (m.invalidRows || 0) > 0 ? 'warn' : 'pass' },
+      { name: 'Empty columns', type: 'schema_change', weight: 20, incidents: 0, open: 0, status: (m.issues?.emptyColumns?.length || 0) ? 'warn' : 'pass' },
+      { name: 'Outliers', type: 'volume_spike', weight: 15, incidents: 0, open: 0, status: Object.keys(m.issues?.outliers || {}).length ? 'warn' : 'pass' },
+      { name: 'Type consistency', type: 'schema_change', weight: 10, incidents: 0, open: 0, status: 'pass' },
+    ];
+    res.json({ score: src.quality ?? pay?.quality ?? 0, checks, quarantined: scopedCount('quarantine', req), repairsApplied: 0, openIncidents: scopedCount('incidents', req, "AND status='open'"), meta: m, columns: pay?.columns || [] });
+    return;
+  }
+  const incidents = sid ? scopedAll('incidents', req) : db.prepare("SELECT type, severity, status FROM incidents").all();
+  const list = sid ? incidents.map(i => ({ type: i.type, severity: i.severity, status: i.status })) : incidents;
+  const open = list.filter(i => i.status === 'open');
+  const quarantined = scopedCount('quarantine', req);
+  const repaired = scopedCount('audit_log', req, "AND action LIKE 'repair.%' AND result='ok'");
   const checks = [
     { name: 'Missing required fields', type: 'bad_data', weight: 20 },
     { name: 'Duplicate records', type: 'duplicates', weight: 20 },
@@ -67,7 +146,7 @@ router.get('/quality', authRequired, (req, res) => {
     { name: 'Processing delays / lag', type: 'delay', weight: 10 },
     { name: 'Volume anomalies', type: 'volume_spike', weight: 10 },
   ].map(c => {
-    const hits = incidents.filter(i => i.type === c.type);
+    const hits = list.filter(i => i.type === c.type);
     const openHits = hits.filter(i => i.status === 'open').length;
     return { ...c, incidents: hits.length, open: openHits, status: openHits ? 'fail' : hits.length ? 'warn' : 'pass' };
   });
@@ -76,38 +155,81 @@ router.get('/quality', authRequired, (req, res) => {
 });
 
 // ---------- incidents / approvals / quarantine / alerts ----------
-router.get('/incidents', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM incidents ORDER BY id DESC LIMIT 200').all()));
+router.get('/incidents', authRequired, (req, res) => {
+  const sid = srcId(req);
+  res.json(sid ? db.prepare('SELECT * FROM incidents WHERE source_id=? ORDER BY id DESC LIMIT 200').all(sid)
+               : db.prepare('SELECT * FROM incidents ORDER BY id DESC LIMIT 200').all());
+});
 router.post('/incidents/:id/resolve', authRequired, (req, res) => {
   db.prepare("UPDATE incidents SET status='resolved', resolved_at=datetime('now') WHERE id=?").run(req.params.id);
   res.json({ ok: true });
 });
-router.get('/approvals', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM approvals ORDER BY id DESC').all()));
+router.get('/approvals', authRequired, (req, res) => {
+  const sid = srcId(req);
+  res.json(sid ? db.prepare('SELECT * FROM approvals WHERE source_id=? ORDER BY id DESC').all(sid)
+               : db.prepare('SELECT * FROM approvals ORDER BY id DESC').all());
+});
 router.post('/approvals/:id/decide', authRequired, (req, res) => {
   const { approve } = req.body || {};
   const a = db.prepare('SELECT * FROM approvals WHERE id=?').get(req.params.id);
   if (!a) return res.status(404).json({ error: 'not found' });
   db.prepare("UPDATE approvals SET status=?, decided_at=datetime('now') WHERE id=?")
     .run(approve ? 'approved' : 'rejected', req.params.id);
-  db.prepare('INSERT INTO audit_log (action, actor, detail, result) VALUES (?,?,?,?)')
-    .run(approve ? 'approval.approved' : 'approval.rejected', 'user', a.description, 'ok');
+  db.prepare('INSERT INTO audit_log (source_id, action, actor, detail, result) VALUES (?,?,?,?,?)')
+    .run(a.source_id, approve ? 'approval.approved' : 'approval.rejected', 'user', a.description, 'ok');
+  if (approve && a.action === 'drop_invalid_rows') sources.applyApprovedFix(a);
   events.publish('approval', { id: a.id, status: approve ? 'approved' : 'rejected' });
   res.json({ ok: true });
 });
-router.get('/quarantine', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM quarantine ORDER BY id DESC LIMIT 200').all()));
+router.get('/quarantine', authRequired, (req, res) => {
+  const sid = srcId(req);
+  res.json(sid ? db.prepare('SELECT * FROM quarantine WHERE source_id=? ORDER BY id DESC LIMIT 200').all(sid)
+               : db.prepare('SELECT * FROM quarantine ORDER BY id DESC LIMIT 200').all());
+});
 router.post('/quarantine/:id/release', authRequired, (req, res) => {
   const q = db.prepare('SELECT * FROM quarantine WHERE id=?').get(req.params.id);
   if (q) {
     db.prepare('DELETE FROM quarantine WHERE id=?').run(req.params.id);
-    db.prepare('INSERT INTO audit_log (action, actor, detail) VALUES (?,?,?)').run('quarantine.released', 'user', `Released record ${q.id}`);
+    db.prepare('INSERT INTO audit_log (source_id, action, actor, detail) VALUES (?,?,?,?)').run(q.source_id, 'quarantine.deleted', 'user', `Deleted quarantined record ${q.id}`);
     events.publish('quarantine', { released: q.id });
   }
   res.json({ ok: true });
 });
-router.get('/alerts', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT 100').all()));
+// restore: put the quarantined row back into the source's stored data
+router.post('/quarantine/:id/restore', authRequired, (req, res) => {
+  const q = db.prepare('SELECT * FROM quarantine WHERE id=?').get(req.params.id);
+  if (!q) return res.status(404).json({ error: 'not found' });
+  const s = q.source_id ? sources.getSource(q.source_id) : null;
+  if (s && s.type === 'file') {
+    const pay = sources.payloadOf(s);
+    try {
+      const row = JSON.parse(q.raw);
+      const arr = Array.isArray(row) ? row : Object.values(row);
+      if (pay && pay.headers) {
+        pay.data.push(pay.headers.map(h => arr[pay.headers.indexOf(h)] ?? arr[Object.keys(row || {}).indexOf(h)] ?? ''));
+        pay.cleaned = pay.cleaned || pay.data;
+        db.prepare('UPDATE sources SET payload=? WHERE id=?').run(JSON.stringify(pay), s.id);
+      }
+    } catch {}
+  }
+  db.prepare('DELETE FROM quarantine WHERE id=?').run(q.id);
+  db.prepare('INSERT INTO audit_log (source_id, action, actor, detail) VALUES (?,?,?,?)').run(q.source_id, 'quarantine.restored', 'user', `Restored record ${q.id} to "${s?.name || 'source'}"`);
+  events.publish('quarantine', { restored: q.id });
+  res.json({ ok: true });
+});
+router.get('/alerts', authRequired, (req, res) => {
+  const sid = srcId(req);
+  res.json(sid ? db.prepare('SELECT * FROM alerts WHERE source_id=? ORDER BY id DESC LIMIT 100').all(sid)
+               : db.prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT 100').all());
+});
 router.post('/alerts/:id/read', authRequired, (req, res) => {
   db.prepare('UPDATE alerts SET read=1 WHERE id=?').run(req.params.id); res.json({ ok: true });
 });
-router.get('/audit', authRequired, (req, res) => res.json(db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200').all()));
+router.get('/audit', authRequired, (req, res) => {
+  const sid = srcId(req);
+  res.json(sid ? db.prepare('SELECT * FROM audit_log WHERE source_id=? ORDER BY id DESC LIMIT 200').all(sid)
+               : db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200').all());
+});
 
 // ---------- simulator ----------
 router.post('/simulator/fault', authRequired, (req, res) => {
@@ -123,20 +245,40 @@ router.post('/simulator/stop-pipeline', authRequired, (req, res) => {
   res.json({ ok: true });
 });
 router.post('/simulator/start-pipeline', authRequired, (req, res) => {
+  // starting the simulator creates/attaches a "Simulated stream" source
+  const src = sources.simulatedSourceFor(req.user.sub);
+  engine.attachSource(src);
   db.prepare("UPDATE pipelines SET status='running' WHERE id=?").run(engine.PIPELINE.id);
   engine.start();
-  res.json({ ok: true });
+  db.prepare("UPDATE sources SET status='active' WHERE id=?").run(src.id);
+  res.json({ ok: true, source: src });
 });
 // ---------- AI ----------
+function aiContext(req) {
+  const sid = srcId(req);
+  if (!sid) return '';
+  const s = sources.getSource(sid); if (!s) return '';
+  const m = sources.metaOf(s);
+  const inc = db.prepare("SELECT type, title FROM incidents WHERE source_id=? ORDER BY id DESC LIMIT 5").all(sid);
+  const quar = scopedCount('quarantine', req);
+  return `ACTIVE DATA SOURCE: "${s.name}" (type=${s.type}, rows=${s.rows}, quality=${s.quality ?? 'n/a'}). ` +
+    `Quality findings: ${JSON.stringify(m.issues || {})}. Missing: ${m.missingPct ?? 0}%, duplicates: ${m.dupPct ?? 0}%, invalid rows: ${m.invalidRows ?? 0}. ` +
+    `Quarantined rows: ${quar}. Recent incidents: ${inc.map(i => i.title).join('; ') || 'none'}. ` +
+    `Answer ONLY about this source. `;
+}
+router.get('/ai/status', authRequired, (req, res) => res.json(aiStatus()));
 router.post('/ai/explain', authRequired, async (req, res) => {
   const { prompt } = req.body || {};
-  res.json(await explain(prompt || 'Explain recent pipeline incidents'));
+  res.json(await explain(aiContext(req) + (prompt || 'Explain recent pipeline incidents')));
 });
 router.post('/ai/chat', authRequired, async (req, res) => {
-  const { messages } = req.body || {};
+  const { messages, source } = req.body || {};
   if (!Array.isArray(messages) || !messages.length) return res.status(400).json({ error: 'messages required' });
-  db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?,?,?)').run(req.user.sub, 'user', messages[messages.length - 1].content);
-  const reply = await chat(messages);
+  if (source) req.query.source = String(source);
+  const ctx = aiContext(req);
+  const last = messages[messages.length - 1].content;
+  db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?,?,?)').run(req.user.sub, 'user', last);
+  const reply = await chat(ctx ? [{ role: 'user', content: ctx + last }] : messages);
   db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?,?,?)').run(req.user.sub, 'assistant', reply);
   res.json({ reply });
 });
@@ -144,158 +286,93 @@ router.get('/ai/history', authRequired, (req, res) => {
   res.json(db.prepare('SELECT role, content, created_at FROM chat_messages WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.sub).reverse());
 });
 
-// ---------- CSV analyzer ----------
-const MAX_DATA_ROWS = 50000;
+// ---------- sources (active data source) ----------
+router.get('/sources', authRequired, (req, res) => res.json(sources.listSources(req.user.sub)));
+router.post('/sources/upload', authRequired, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'file required (field name: file)' });
+  try {
+    const out = sources.uploadFile(req.file, req.user.sub);
+    res.status(201).json(out);
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+router.get('/sources/:id', authRequired, (req, res) => {
+  const s = sources.getSource(req.params.id);
+  if (!s) return res.status(404).json({ error: 'not found' });
+  res.json({ ...s, meta: sources.metaOf(s) });
+});
+router.get('/sources/:id/analysis', authRequired, (req, res) => {
+  const s = sources.getSource(req.params.id);
+  if (!s) return res.status(404).json({ error: 'not found' });
+  const pay = sources.payloadOf(s);
+  if (!pay) return res.status(404).json({ error: 'no stored analysis (not a file source)' });
+  res.json({ ...pay, source: { id: s.id, name: s.name, type: s.type, quality: s.quality, meta: sources.metaOf(s) } });
+});
+router.get('/sources/:id/cleaned.csv', authRequired, (req, res) => {
+  const s = sources.getSource(req.params.id);
+  const pay = s && sources.payloadOf(s);
+  if (!pay) return res.status(404).json({ error: 'no cleaned data' });
+  const rows = pay.cleaned || pay.data;
+  const esc = v => { const x = String(v ?? ''); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+  const csv = [pay.headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))].join('\n');
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', `attachment; filename="${(s.filename || 'cleaned').replace(/\.[^.]+$/, '')}_cleaned.csv"`);
+  res.send(csv);
+});
+router.delete('/sources/:id', authRequired, (req, res) => {
+  res.json({ ok: sources.deleteSource(+req.params.id) });
+});
 
+// ---------- CSV analyzer (preview only, does not create a source) ----------
 router.post('/csv/analyze', authRequired, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'file required (field name: file)' });
   try {
     const { headers, data } = parseUpload(req.file);
     if (!headers.length || !data.length) return res.status(400).json({ error: 'empty or unparsable file' });
-
-    const truncated = data.length > MAX_DATA_ROWS;
-    const rows = truncated ? data.slice(0, MAX_DATA_ROWS) : data;
-
-    // duplicate rows
-    const seen = new Set(); let dupRows = 0;
-    for (const r of rows) { const k = JSON.stringify(r); if (seen.has(k)) dupRows++; else seen.add(k); }
-
-    const columns = headers.map((h, i) => {
-      const vals = rows.map(r => r[i]).filter(v => v !== undefined && v !== null && String(v).trim() !== '');
-      const missing = rows.length - vals.length;
-      const numericCount = vals.filter(v => v !== '' && !isNaN(Number(v))).length;
-      const isNum = vals.length && numericCount / vals.length > 0.8;
-      const unique = new Set(vals.map(v => String(v))).size;
-      const col = {
-        name: h || `column_${i + 1}`, index: i,
-        type: isNum ? 'number' : guessType(vals),
-        missing, unique, total: rows.length,
-        sample: vals.slice(0, 5).map(v => String(v)),
-      };
-      if (isNum) {
-        const ns = vals.map(Number).filter(n => !isNaN(n));
-        col.min = Math.min(...ns); col.max = Math.max(...ns);
-        col.mean = +(ns.reduce((a, b) => a + b, 0) / ns.length).toFixed(2);
-      }
-      return col;
-    });
-
-    const totalCells = rows.length * headers.length;
-    const missingTotal = columns.reduce((s, c) => s + c.missing, 0);
-    const missingPct = totalCells ? (missingTotal / totalCells) * 100 : 0;
-    const dupPct = rows.length ? (dupRows / rows.length) * 100 : 0;
-    const quality = Math.max(0, Math.min(100, Math.round(100 - missingPct - dupPct * 2)));
-
+    const a = computeAnalysis(headers, data);
     res.json({
-      filename: req.file.originalname, rows: data.length, returnedRows: rows.length, truncated,
-      headers, data: rows.map(r => r.map(v => (v === undefined || v === null) ? '' : v)),
-      columns, quality,
-      issues: {
-        missingCells: missingTotal, duplicateRows: dupRows,
-        emptyColumns: columns.filter(c => c.missing === c.total).map(c => c.name),
-      },
+      filename: req.file.originalname, rows: a.rows, returnedRows: a.returnedRows, truncated: a.truncated,
+      headers: a.headers, data: a.data, columns: a.columns, quality: a.quality,
+      issues: { missingCells: a.issues.missingCells, duplicateRows: a.issues.duplicateRows, emptyColumns: a.issues.emptyColumns },
     });
   } catch (e) {
     res.status(400).json({ error: `Could not parse file: ${e.message}` });
   }
 });
 
-function guessType(vals) {
-  if (!vals.length) return 'empty';
-  const sample = vals.slice(0, 200).map(v => String(v).trim());
-  const bools = sample.filter(v => /^(true|false|yes|no|0|1)$/i.test(v)).length;
-  if (bools / sample.length > 0.9) return 'boolean';
-  const dates = sample.filter(v => !isNaN(Date.parse(v)) && /[-/:]/.test(v)).length;
-  if (dates / sample.length > 0.8) return 'date';
-  return 'string';
-}
-
-function parseUpload(file) {
-  const name = (file.originalname || '').toLowerCase();
-  const buf = file.buffer;
-  if (name.endsWith('.json')) {
-    const parsed = JSON.parse(buf.toString('utf8'));
-    return normalizeJson(parsed);
-  }
-  if (/\.(xlsx|xls|xlsm|ods)$/.test(name)) {
-    const XLSX = require('xlsx');
-    const wb = XLSX.read(buf, { type: 'buffer' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-    if (!aoa.length) return { headers: [], data: [] };
-    const headers = (aoa[0] || []).map(h => String(h ?? ''));
-    const data = aoa.slice(1).filter(r => r.some(c => String(c ?? '').trim() !== ''))
-      .map(r => headers.map((_, i) => r[i] ?? ''));
-    return { headers, data };
-  }
-  // default: CSV
-  const rows = parseCsv(buf.toString('utf8'));
-  if (!rows.length) return { headers: [], data: [] };
-  const headers = rows[0].map(h => String(h).trim());
-  const data = rows.slice(1).filter(r => r.some(c => String(c).trim() !== ''));
-  return { headers, data };
-}
-
-function normalizeJson(parsed) {
-  if (Array.isArray(parsed) && parsed.length && typeof parsed[0] === 'object' && !Array.isArray(parsed[0])) {
-    const headers = [...new Set(parsed.flatMap(o => Object.keys(o)))];
-    return { headers, data: parsed.map(o => headers.map(h => o[h] ?? '')) };
-  }
-  if (Array.isArray(parsed) && parsed.length && Array.isArray(parsed[0])) {
-    const headers = (parsed[0] || []).map((h, i) => String(h ?? `col_${i + 1}`));
-    return { headers, data: parsed.slice(1).map(r => headers.map((_, i) => r[i] ?? '')) };
-  }
-  if (parsed && typeof parsed === 'object') {
-    // { "data": [...] } or key -> rows
-    for (const v of Object.values(parsed)) {
-      if (Array.isArray(v) && v.length) return normalizeJson(v);
-    }
-  }
-  return { headers: [], data: [] };
-}
-
-function parseCsv(text) {
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  return lines.map(line => {
-    const out = []; let cur = '', q = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
-      else if (ch === '"') q = true;
-      else if (ch === ',') { out.push(cur); cur = ''; }
-      else cur += ch;
-    }
-    out.push(cur);
-    return out;
-  });
-}
-
 // ---------- open ingest ----------
 router.post('/ingest', apiKeyRequired, (req, res) => {
   const { events: evts, pipeline } = req.body || {};
   const list = Array.isArray(evts) ? evts : [req.body];
+  // every ingest batch belongs to a "Live stream" source for this API key's user
+  const uid = req.apiKey.user_id ?? null;
+  const src = sources.streamSourceFor(uid, pipeline || 'default');
   let flagged = 0;
   for (const ev of list) {
     const problems = Array.isArray(ev?.problems) ? ev.problems : [];
     if (!problems.length) continue;
     flagged++;
-    db.prepare('INSERT INTO quarantine (pipeline_id, reason, raw) VALUES (?,?,?)')
-      .run(null, problems.join(','), JSON.stringify(ev).slice(0, 4000));
+    db.prepare('INSERT INTO quarantine (source_id, reason, raw) VALUES (?,?,?)')
+      .run(src.id, problems.join(','), JSON.stringify(ev).slice(0, 4000));
     // dedupe open incidents per problem-type
     for (const p of problems) {
       const type = p === 'schema_change' ? 'schema_change' : p === 'duplicate' ? 'duplicates' : 'bad_data';
-      const open = db.prepare("SELECT id FROM incidents WHERE type=? AND status='open'").get(type);
+      const open = db.prepare("SELECT id FROM incidents WHERE source_id=? AND type=? AND status='open'").get(src.id, type);
       if (!open) {
-        db.prepare('INSERT INTO incidents (pipeline_id, type, severity, title, detail) VALUES (?,?,?,?,?)')
-          .run(null, type, 'warning', `Ingest flagged ${type.replace('_', ' ')}`,
-            `Record ${ev.id || '?'} failed checks via /api/ingest: ${problems.join(', ')}`);
+        db.prepare('INSERT INTO incidents (source_id, type, severity, title, detail) VALUES (?,?,?,?,?)')
+          .run(src.id, type, 'warning', `Live stream flagged ${type.replace('_', ' ')}`,
+            `Record ${ev.id || '?'} failed checks via /api/ingest on "${src.name}": ${problems.join(', ')}`);
+        db.prepare('INSERT INTO alerts (source_id, title, message, level) VALUES (?,?,?,?)')
+          .run(src.id, `Live stream: ${type.replace('_', ' ')}`, `Bad record on "${src.name}"`, 'warning');
       }
     }
   }
-  db.prepare('INSERT INTO audit_log (action, actor, detail) VALUES (?,?,?)')
-    .run('ingest.received', `apikey:${req.apiKey.id}`, `${list.length} event(s) via /api/ingest, ${flagged} flagged`);
-  events.publish('ingest', { count: list.length, flagged, pipeline });
-  res.json({ ok: true, received: list.length, flagged });
+  sources.bumpStream(src.id, list.length, flagged);
+  db.prepare('INSERT INTO audit_log (source_id, action, actor, detail) VALUES (?,?,?,?)')
+    .run(src.id, 'ingest.received', `apikey:${req.apiKey.id}`, `${list.length} event(s) via /api/ingest, ${flagged} flagged`);
+  events.publish('ingest', { count: list.length, flagged, pipeline, source_id: src.id });
+  res.json({ ok: true, received: list.length, flagged, source_id: src.id });
 });
 
 // ---------- integrations ----------

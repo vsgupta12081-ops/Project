@@ -9,7 +9,6 @@ const swaggerUi = require('swagger-ui-express');
 
 const authRoutes = require('./routes/auth');
 const apiRoutes = require('./routes/api');
-const engine = require('./engine');
 const events = require('./events');
 
 const app = express();
@@ -50,5 +49,6 @@ app.get('/health', (req, res) => res.json({ ok: true, mode: MODE }));
 
 server.listen(PORT, () => {
   console.log(`DataRescue backend (${MODE} mode) on http://localhost:${PORT}`);
-  if (MODE === 'demo') engine.start();
+  // no background stream by default — the user starts a Simulated stream
+  // source explicitly from the UI (Priority: clean empty workspace).
 });

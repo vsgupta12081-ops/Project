@@ -91,6 +91,25 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   content TEXT NOT NULL,
   created_at TEXT DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS sources (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  filename TEXT,
+  rows INTEGER DEFAULT 0,
+  cols INTEGER DEFAULT 0,
+  quality INTEGER,
+  meta TEXT DEFAULT '{}',
+  payload TEXT,
+  status TEXT DEFAULT 'active',
+  created_at TEXT DEFAULT (datetime('now'))
+);
 `);
+
+// tag derived rows with their source (nullable for legacy/global rows)
+for (const t of ['incidents', 'quarantine', 'approvals', 'alerts', 'audit_log']) {
+  try { db.exec(`ALTER TABLE ${t} ADD COLUMN source_id INTEGER`); } catch {}
+}
 
 module.exports = api;
