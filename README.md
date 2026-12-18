@@ -7,6 +7,8 @@ AI Data Pipeline Monitoring, CSV Analytics and Auto Recovery Platform.
 - **Streaming:** demo mode = built-in simulator engine (Kafka + PySpark in full mode)
 - **AI:** Google Gemini (explanations only; friendly mock answers when no key)
 
+> **New here?** Read **[HOW_IT_WORKS.md](HOW_IT_WORKS.md)** — plain-English guide to the architecture, how Kafka/Spark fit in, and how to use every page.
+
 ## Quick start (demo mode)
 
 Windows: `start.bat` &nbsp;|&nbsp; macOS/Linux: `./start.sh`
@@ -44,8 +46,8 @@ Health check: `GET /health`. API docs: `/docs`. WebSocket: `wss://<host>/ws`.
 
 ```bash
 docker compose -f docker-compose.full.yml up --build
+# UI on http://localhost:4200 (nginx proxies /api + /ws to backend :3000)
 # feeder -> kafka -> spark checks -> backend /api/ingest -> live dashboard
-# UI on http://localhost:3000 ; create an API key in Integrations and set INGEST_API_KEY
 ```
 
 Components: `feeder/` (fake event producer), `spark/` (Structured Streaming checks job), `docker-compose.full.yml`.

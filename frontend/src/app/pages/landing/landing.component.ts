@@ -76,6 +76,34 @@ import { IconComponent } from '../../core/icons';
         </div>
       }
     </section>
+
+    <section style="max-width:960px;margin:40px auto 0;padding:0 20px">
+      <h2 style="text-align:center;margin-bottom:6px">How it works</h2>
+      <p class="muted" style="text-align:center;margin-bottom:24px">One pipeline, two modes — the public demo simulates the stream; Docker runs the real thing.</p>
+      <div class="card" style="padding:22px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px">
+          @for (s of flow; track s.label; let last = $last) {
+            <div style="display:flex;align-items:center;gap:10px">
+              <div style="text-align:center;min-width:110px">
+                <div class="badge {{ s.color }}" style="font-size:12px">{{ s.label }}</div>
+                <div class="muted" style="font-size:11px;margin-top:4px">{{ s.sub }}</div>
+              </div>
+              @if (!last) { <span style="color:var(--muted);font-size:18px">→</span> }
+            </div>
+          }
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px">
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
+            <strong style="font-size:13px"><app-icon name="zap" [size]="13" /> Demo mode (this site)</strong>
+            <p class="muted" style="font-size:12px;margin:6px 0 0">Built-in engine emits live events every ~1.5 s and runs the same checks + auto-recovery. No Kafka/Spark needed — perfect for free hosting.</p>
+          </div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
+            <strong style="font-size:13px"><app-icon name="database" [size]="13" /> Full mode (Docker)</strong>
+            <p class="muted" style="font-size:12px;margin:6px 0 0"><code>docker compose -f docker-compose.full.yml up</code> runs real Kafka + PySpark Structured Streaming doing the checks, feeding the same backend.</p>
+          </div>
+        </div>
+      </div>
+    </section>
     <div class="landing-foot">DataRescue MVP · demo mode uses simulated streaming · set GEMINI_API_KEY for real AI explanations</div>
   </div>`,
 })
@@ -88,6 +116,13 @@ export class LandingComponent {
     { icon: 'file-spreadsheet', title: 'CSV Analytics', text: 'Power BI-style analysis: auto charts, quality score, exports — works fully online.' },
     { icon: 'shield-check', title: 'Approval Queue', text: 'Risky actions like schema changes or deletions wait for your explicit approval.' },
     { icon: 'bell', title: 'Alerts & Webhooks', text: 'In-app alerts plus outbound webhook notifications for your team.' },
+  ];
+  flow = [
+    { label: 'Events', sub: 'feeder / your app', color: 'blue' },
+    { label: 'Kafka', sub: 'buffered topic', color: 'gray' },
+    { label: 'Spark', sub: 'quality checks', color: 'yellow' },
+    { label: 'Backend', sub: 'recover + AI', color: 'green' },
+    { label: 'Dashboard', sub: 'live UI', color: 'blue' },
   ];
   constructor(public auth: AuthService, public theme: ThemeService, private toast: ToastService, private router: Router) {}
   demo() {
