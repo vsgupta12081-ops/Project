@@ -20,3 +20,5 @@ services:
         sync: false
       - key: DATA_DIR
         value: /tmp/datarescue
+      - key: NODE_VERSION
+        value: "22"

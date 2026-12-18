@@ -4,6 +4,7 @@
   "private": true,
   "description": "DataRescue API - monitoring, recovery, CSV analytics, AI assistant",
   "main": "src/index.js",
+  "engines": { "node": ">=22.5.0" },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
