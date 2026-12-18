@@ -1,6 +1,7 @@
 # PROGRESS
 
 ## Done
+- Milestone 7: All 16 pages built (Pipelines CRUD+start/stop, Analytics charts, History timeline, Settings). Tests: 6 unit + 1 e2e (inject→detect→quarantine→auto-resolve) — all passing. GitHub Actions CI (Node 22, backend tests + frontend build). Full mode: docker-compose.full.yml (Kafka KRaft + feeder + PySpark Structured Streaming job posting to /api/ingest), spark/ and feeder/ dirs; /api/ingest now records flagged events as quarantine+incidents.
 - Milestone 6: render.yaml finalized for single-service deploy (build frontend+backend deps, start node directly, NODE_VERSION=22, JWT_SECRET auto-generated, DATA_DIR=/tmp). Deploy steps documented in README.
 - Milestone 5: AI Assistant chat page (history, quick-action prompts, Gemini/mock), Alerts page (levels, mark read/all, webhook via WEBHOOK_URL env), Reports page (CSV export + print-to-PDF for incidents/quarantine/audit), Integrations page (API key CRUD, curl/Python/JS examples for /api/ingest).
 - Milestone 4: Data Quality page (score gauge, 6 check types, repairs/quarantine stats via new /api/quality), Incidents page (expandable AI explanations, resolve), Auto Recovery page (approval queue approve/reject + recovery audit log), Quarantine page (bad records table, release).
@@ -14,7 +15,7 @@
 - /api/ingest API-key endpoint, /health
 
 ## Pending
-- Milestone 7: Kafka+Spark full mode, Analytics/History/Settings/Pipelines pages, tests, CI
+- Optional polish: profile update endpoint, PDF lib export, Spark job live-verified on Docker host
 
 ## Run
 - Dev: `start.bat` / `start.sh` (or `npm --prefix backend run dev` + `npm --prefix frontend start`)

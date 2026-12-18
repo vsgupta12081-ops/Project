@@ -40,7 +40,15 @@ Health check: `GET /health`. API docs: `/docs`. WebSocket: `wss://<host>/ws`.
 ## Modes
 
 - `MODE=demo` — simulated streaming engine, no external services. Used for public deploy.
-- `MODE=full` — real Kafka + Spark (Docker Compose, milestone 7).
+- `MODE=full` — real Kafka (KRaft) + PySpark Structured Streaming:
+
+```bash
+docker compose -f docker-compose.full.yml up --build
+# feeder -> kafka -> spark checks -> backend /api/ingest -> live dashboard
+# UI on http://localhost:3000 ; create an API key in Integrations and set INGEST_API_KEY
+```
+
+Components: `feeder/` (fake event producer), `spark/` (Structured Streaming checks job), `docker-compose.full.yml`.
 
 ## Project layout
 

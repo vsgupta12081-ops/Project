@@ -28,6 +28,10 @@ function logAudit(action, detail, result = 'ok') {
 }
 
 function raiseIncident(type, severity, title, detail) {
+  // dedupe: don't stack identical open incidents
+  const existing = db.prepare("SELECT * FROM incidents WHERE pipeline_id = ? AND type = ? AND status = 'open'")
+    .get(PIPELINE.id, type);
+  if (existing) return existing;
   const r = db.prepare('INSERT INTO incidents (pipeline_id, type, severity, title, detail) VALUES (?, ?, ?, ?, ?)')
     .run(PIPELINE.id, type, severity, title, detail);
   db.prepare('INSERT INTO alerts (title, message, level) VALUES (?, ?, ?)')
@@ -219,4 +223,5 @@ function stop() {
   logAudit('engine.stop', 'Demo streaming engine stopped');
 }
 
-module.exports = { start, stop, injectFault, clearFault, stats, PIPELINE };
+module.exports = { start, stop, injectFault, clearFault, stats, PIPELINE,
+  _test: { runChecks, genRecord } };

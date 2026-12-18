@@ -15,6 +15,10 @@ import { AssistantComponent } from './pages/assistant/assistant.component';
 import { AlertsComponent } from './pages/alerts/alerts.component';
 import { ReportsComponent } from './pages/reports/reports.component';
 import { IntegrationsComponent } from './pages/integrations/integrations.component';
+import { PipelinesComponent } from './pages/pipelines/pipelines.component';
+import { AnalyticsComponent } from './pages/analytics/analytics.component';
+import { HistoryComponent } from './pages/history/history.component';
+import { SettingsComponent } from './pages/settings/settings.component';
 import { StubComponent } from './pages/stub/stub.component';
 
 export const routes: Routes = [
@@ -24,7 +28,7 @@ export const routes: Routes = [
     path: '', component: ShellComponent, canActivate: [authGuard],
     children: [
       { path: 'dashboard', component: DashboardComponent },
-      { path: 'pipelines', component: StubComponent, data: { title: 'Pipelines', icon: 'git-branch' } },
+      { path: 'pipelines', component: PipelinesComponent },
       { path: 'monitoring', component: MonitoringComponent },
       { path: 'csv-analyzer', component: CsvAnalyzerComponent },
       { path: 'quality', component: QualityComponent },
@@ -33,12 +37,12 @@ export const routes: Routes = [
       { path: 'recovery', component: RecoveryComponent },
       { path: 'quarantine', component: QuarantineComponent },
       { path: 'alerts', component: AlertsComponent },
-      { path: 'analytics', component: StubComponent, data: { title: 'Analytics', icon: 'bar-chart' } },
+      { path: 'analytics', component: AnalyticsComponent },
       { path: 'reports', component: ReportsComponent },
-      { path: 'history', component: StubComponent, data: { title: 'History', icon: 'history' } },
+      { path: 'history', component: HistoryComponent },
       { path: 'simulator', component: SimulatorComponent },
       { path: 'integrations', component: IntegrationsComponent },
-      { path: 'settings', component: StubComponent, data: { title: 'Settings', icon: 'settings' } },
+      { path: 'settings', component: SettingsComponent },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],
   },

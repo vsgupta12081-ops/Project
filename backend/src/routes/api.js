@@ -274,10 +274,28 @@ function parseCsv(text) {
 router.post('/ingest', apiKeyRequired, (req, res) => {
   const { events: evts, pipeline } = req.body || {};
   const list = Array.isArray(evts) ? evts : [req.body];
+  let flagged = 0;
+  for (const ev of list) {
+    const problems = Array.isArray(ev?.problems) ? ev.problems : [];
+    if (!problems.length) continue;
+    flagged++;
+    db.prepare('INSERT INTO quarantine (pipeline_id, reason, raw) VALUES (?,?,?)')
+      .run(null, problems.join(','), JSON.stringify(ev).slice(0, 4000));
+    // dedupe open incidents per problem-type
+    for (const p of problems) {
+      const type = p === 'schema_change' ? 'schema_change' : p === 'duplicate' ? 'duplicates' : 'bad_data';
+      const open = db.prepare("SELECT id FROM incidents WHERE type=? AND status='open'").get(type);
+      if (!open) {
+        db.prepare('INSERT INTO incidents (pipeline_id, type, severity, title, detail) VALUES (?,?,?,?,?)')
+          .run(null, type, 'warning', `Ingest flagged ${type.replace('_', ' ')}`,
+            `Record ${ev.id || '?'} failed checks via /api/ingest: ${problems.join(', ')}`);
+      }
+    }
+  }
   db.prepare('INSERT INTO audit_log (action, actor, detail) VALUES (?,?,?)')
-    .run('ingest.received', `apikey:${req.apiKey.id}`, `${list.length} event(s) via /api/ingest`);
-  events.publish('ingest', { count: list.length, pipeline });
-  res.json({ ok: true, received: list.length });
+    .run('ingest.received', `apikey:${req.apiKey.id}`, `${list.length} event(s) via /api/ingest, ${flagged} flagged`);
+  events.publish('ingest', { count: list.length, flagged, pipeline });
+  res.json({ ok: true, received: list.length, flagged });
 });
 
 // ---------- integrations ----------

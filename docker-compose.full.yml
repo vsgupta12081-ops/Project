@@ -1,0 +1,72 @@
+# DataRescue FULL mode: real Kafka (KRaft, no Zookeeper) + PySpark Structured
+# Streaming + simulator feeder + backend. Demo mode stays the default.
+#
+#   docker compose -f docker-compose.full.yml up --build
+#   UI/API: http://localhost:3000  (backend serves built frontend)
+#
+# Pipeline: feeder -> kafka:9092 topic 'events' -> spark job (checks)
+#           -> good records POSTed to backend /api/ingest, bad -> quarantine.
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  feeder:
+    build: ./feeder
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP: kafka:9092
+      TOPIC: events
+      RATE_MS: "1500"
+      BAD_RATE: "0.08"
+
+  spark:
+    build: ./spark
+    depends_on:
+      - kafka
+      - feeder
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      API_URL: http://backend:3000
+      API_KEY: ${INGEST_API_KEY:-}
+      CHECKPOINT_DIR: /tmp/checkpoint
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    environment:
+      - MODE=full
+      - PORT=3000
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DATA_DIR=/app/data
+      - INGEST_API_KEY=${INGEST_API_KEY:-}
+    volumes:
+      - backend-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  backend-data:
