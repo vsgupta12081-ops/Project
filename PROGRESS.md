@@ -23,3 +23,5 @@ IconComponent.svg returned a NEW SafeHtml every CD cycle -> innerHTML rewrote al
 - FINAL VERIFY: smoke2 13/14 both modes (empty-workspace N/A on used DBs); full-mode Kafka->Spark->ingest live (920 quarantine, 409 incidents); checkpoint reset e2e verified; / ->302 /docs; frontend :4200 200; README updated. Render: check Events for latest deploy.
 
 - Gemini resilient: 429/503 retry 1s/3s/8s, GEMINI_MODELS fallback + 5min good-model cache, built-in source summary on total failure (no raw errors to user), per-incident explanation cache, 20s UI timeout. Verified via simulated 503 test + fake-key e2e.
+
+- AI resilience v2: 8s hard budget + per-attempt timeout (was: hung call=70s>20s UI timeout=toast). Verified LIVE on Render: chat 200 in 8.5s w/ ranked built-in summary.
