@@ -21,3 +21,5 @@ IconComponent.svg returned a NEW SafeHtml every CD cycle -> innerHTML rewrote al
 - Item4 DONE: spark checkpoint auto-reset verified live (corrupt->clear->restart->incident+recovery.checkpoint_reset audit); named volume spark-checkpoint; docker kill needs manual docker start (Docker semantics, crashes auto-restart); spark image no longer pip-installs pyspark (uses image PYTHONPATH) - faster builds; spark-submit full path; driver-memory 1200m.
 
 - FINAL VERIFY: smoke2 13/14 both modes (empty-workspace N/A on used DBs); full-mode Kafka->Spark->ingest live (920 quarantine, 409 incidents); checkpoint reset e2e verified; / ->302 /docs; frontend :4200 200; README updated. Render: check Events for latest deploy.
+
+- Gemini resilient: 429/503 retry 1s/3s/8s, GEMINI_MODELS fallback + 5min good-model cache, built-in source summary on total failure (no raw errors to user), per-incident explanation cache, 20s UI timeout. Verified via simulated 503 test + fake-key e2e.
