@@ -385,6 +385,10 @@ router.post('/ingest', apiKeyRequired, (req, res) => {
     flagged++;
     db.prepare('INSERT INTO quarantine (source_id, reason, raw) VALUES (?,?,?)')
       .run(src.id, problems.join(','), JSON.stringify(ev).slice(0, 4000));
+    if (problems.includes('checkpoint_reset')) {
+      db.prepare('INSERT INTO audit_log (source_id, action, actor, detail, result) VALUES (?,?,?,?,?)')
+        .run(src.id, 'recovery.checkpoint_reset', 'spark', `Spark checkpoint corrupted — cleared and query restarted (${String(ev.detail || '').slice(0, 200)})`, 'ok');
+    }
     // dedupe open incidents per problem-type
     for (const p of problems) {
       const type = p === 'schema_change' ? 'schema_change' : p === 'duplicate' ? 'duplicates' : 'bad_data';

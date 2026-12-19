@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PYSPARK_PYTHON=python3 \
     PYSPARK_DRIVER_PYTHON=python3
 WORKDIR /app
-COPY job.py requirements.txt ./
-RUN python3 -m pip install --no-cache-dir pyspark==3.5.1 -r requirements.txt
-CMD ["spark-submit", "--master", "local[*]", "--driver-memory", "1200m", "--jars", "/opt/spark/jars/spark-sql-kafka-0-10_2.12-3.5.1.jar,/opt/spark/jars/spark-token-provider-kafka-0-10_2.12-3.5.1.jar,/opt/spark/jars/kafka-clients-3.6.1.jar,/opt/spark/jars/commons-pool2-2.11.1.jar,/opt/spark/jars/lz4-java-1.8.0.jar,/opt/spark/jars/snappy-java-1.1.10.3.jar", "job.py"]
+COPY requirements.txt ./
+RUN python3 -m pip install --no-cache-dir --timeout 120 --retries 5 -r requirements.txt
+COPY job.py ./
+CMD ["/opt/spark/bin/spark-submit", "--master", "local[*]", "--driver-memory", "1200m", "--jars", "/opt/spark/jars/spark-sql-kafka-0-10_2.12-3.5.1.jar,/opt/spark/jars/spark-token-provider-kafka-0-10_2.12-3.5.1.jar,/opt/spark/jars/kafka-clients-3.6.1.jar,/opt/spark/jars/commons-pool2-2.11.1.jar,/opt/spark/jars/lz4-java-1.8.0.jar,/opt/spark/jars/snappy-java-1.1.10.3.jar", "job.py"]

@@ -17,3 +17,5 @@ IconComponent.svg returned a NEW SafeHtml every CD cycle -> innerHTML rewrote al
 ## Open
 - Spark checkpoint-corruption auto-recovery + named volume (in progress).
 - Final 6-point verification pass + README handover.
+
+- Item4 DONE: spark checkpoint auto-reset verified live (corrupt->clear->restart->incident+recovery.checkpoint_reset audit); named volume spark-checkpoint; docker kill needs manual docker start (Docker semantics, crashes auto-restart); spark image no longer pip-installs pyspark (uses image PYTHONPATH) - faster builds; spark-submit full path; driver-memory 1200m.
