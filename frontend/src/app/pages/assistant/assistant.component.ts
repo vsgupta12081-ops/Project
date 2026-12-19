@@ -77,7 +77,10 @@ export class AssistantComponent implements OnInit {
     this.sending.set(true);
     this.api.post<{ reply: string }>('/ai/chat', { messages: history, source: this.src.activeId() }, 20000).subscribe({
       next: r => { this.messages.update(m => [...m, { role: 'assistant', content: r.reply }]); this.sending.set(false); },
-      error: () => { this.sending.set(false); this.toast.err('Assistant unavailable'); },
+      error: () => {
+        this.sending.set(false);
+        this.messages.update(m => [...m, { role: 'assistant', content: 'AI is busy, showing a built-in summary. Try again shortly.' }]);
+      },
     });
   }
 }

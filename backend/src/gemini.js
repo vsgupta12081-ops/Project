@@ -14,7 +14,8 @@ if (process.env.GEMINI_API_KEY) {
   catch { genAI = null; }
 }
 
-const BACKOFF_MS = [1000, 3000, 8000];
+const BACKOFF_MS = [800, 2000];
+const TOTAL_BUDGET_MS = 8000;   // hard cap — frontend timeout is 20s, stay well under
 const MODEL_GOOD_MS = 5 * 60 * 1000;
 let lastError = null;   // { status, message } — never contains the key
 let stats = { retries: 0, model: null };
@@ -88,31 +89,40 @@ function mockAnswer(prompt) {
   };
 }
 
+// Race fn(model) against the remaining time budget so a hung request can't exceed it.
+function withTimeout(promise, ms) {
+  let t;
+  const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error('request timeout'), { status: 503 })), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(t));
+}
+
 // Try each candidate model; per model retry transient errors with backoff.
-// Returns the text, or null when every model failed. fn(modelName) -> Promise<string>.
+// Returns the text, or null when every model failed or the 8s budget is spent.
+// fn(modelName) -> Promise<string>.
 async function generate(fn) {
-  const deadline = Date.now() + 15000; // stay under the client's 20s timeout
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
   let lastErr = null;
   for (const model of await candidates()) {
-    if (Date.now() > deadline) break;
     for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
-      if (Date.now() > deadline && attempt > 0) break;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       try {
-        const text = await fn(model);
+        const text = await withTimeout(fn(model), Math.min(4000, remaining));
         goodModel = model; goodModelUntil = Date.now() + MODEL_GOOD_MS;
         stats.model = model; stats.retries = 0; lastError = null;
         return text;
       } catch (e) {
         lastErr = e;
         if (is404(e)) break;                    // wrong model name -> next candidate
-        if (isTransient(e) && attempt < BACKOFF_MS.length) {
+        if (isTransient(e) && attempt < BACKOFF_MS.length && Date.now() + BACKOFF_MS[attempt] < deadline) {
           stats.retries++;
           await sleep(BACKOFF_MS[attempt]);
           continue;
         }
-        break;                                  // non-transient or retries exhausted -> next model
+        break;                                  // non-transient or budget spent -> next model
       }
     }
+    if (Date.now() > deadline) break;
   }
   lastError = sanitize(lastErr || new Error('all models failed'));
   return null;
