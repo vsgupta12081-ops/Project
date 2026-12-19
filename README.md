@@ -9,6 +9,12 @@ AI Data Pipeline Monitoring, CSV Analytics and Auto Recovery Platform.
 
 > **New here?** Read **[HOW_IT_WORKS.md](HOW_IT_WORKS.md)** — plain-English guide to the architecture, how Kafka/Spark fit in, and how to use every page.
 
+## Where is the backend?
+
+- **Public site (Render):** API docs at https://datarescue-vansh.onrender.com/docs · health at https://datarescue-vansh.onrender.com/api/health
+- **Local Docker full mode:** docs at http://localhost:3000/docs · health at http://localhost:3000/api/health
+- **Local dev:** backend on :3000, UI on :4200
+
 ## Quick start (demo mode)
 
 Windows: `start.bat` &nbsp;|&nbsp; macOS/Linux: `./start.sh`
@@ -26,6 +32,8 @@ npm --prefix frontend start   # UI on :4200 (proxies /api and /ws)
 Open http://localhost:4200 → **Demo Login** → dashboard goes live.
 
 ## Deploy to Render (free, public link)
+
+To redeploy after changes: Render auto-deploys on every push to `main` (watch Events tab). To redeploy manually: render.com → service → **Manual Deploy → Deploy latest commit**.
 
 1. Push this repo to GitHub (already done: `vsgupta12081-ops/Project`).
 2. Go to https://render.com → sign up/login (GitHub login is fastest).
@@ -62,3 +70,22 @@ render.yaml         Render blueprint
 ```
 
 See `PROGRESS.md` for milestone status.
+
+## Docker full mode — copy-paste
+
+```bash
+git clone https://github.com/vsgupta12081-ops/Project.git && cd Project
+cp .env.example .env            # optional: set JWT_SECRET, GEMINI_API_KEY, INGEST_API_KEY
+docker compose -f docker-compose.full.yml up --build --wait
+# UI: http://localhost:4200   API docs: http://localhost:3000/docs
+```
+
+Clean reset: `docker compose -f docker-compose.full.yml down -v && docker compose -f docker-compose.full.yml up --build`
+
+### Troubleshooting
+
+- **Port already in use** — stop local dev servers / other compose projects first (`docker ps`, `netstat -ano | findstr :3000`).
+- **Spark keeps restarting** — check `docker logs projcet-spark-1`. Corrupt checkpoints now auto-reset (logs "Checkpoint corrupted, reset and restarted" and posts an incident). Manual fix: `docker compose -f docker-compose.full.yml down && docker volume rm projcet_spark-checkpoint`.
+- **Low RAM laptop (6–8 GB)** — Spark runs with `--driver-memory 1200m`; close other apps. Everything else is lightweight.
+- **Windows line endings** — scripts are LF-normalized; if you edit files keep LF endings.
+- **Kafka not ready** — services wait on Kafka's healthcheck automatically; first boot takes ~1–2 min before records flow.

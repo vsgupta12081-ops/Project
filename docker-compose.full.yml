@@ -32,6 +32,7 @@ services:
 
   feeder:
     build: ./feeder
+    restart: unless-stopped
     depends_on:
       kafka:
         condition: service_healthy
@@ -52,8 +53,10 @@ services:
       KAFKA_BOOTSTRAP: kafka:9092
       API_URL: http://backend:3000
       API_KEY: ${INGEST_API_KEY:-dr_full_mode_key}
-      CHECKPOINT_DIR: /tmp/checkpoint
+      CHECKPOINT_DIR: /checkpoint
     restart: unless-stopped
+    volumes:
+      - spark-checkpoint:/checkpoint
 
   frontend:
     build:
@@ -81,3 +84,4 @@ services:
 
 volumes:
   backend-data:
+  spark-checkpoint:

@@ -7,6 +7,7 @@ and raises incidents. Gemini is only used downstream for explanations.
 """
 import json
 import os
+import shutil
 import time
 
 import requests
@@ -82,11 +83,43 @@ stream = (
     .select("e.*")
 )
 
-query = (
-    stream.writeStream.foreachBatch(process_batch)
-    .option("checkpointLocation", CHECKPOINT)
-    .trigger(processingTime="10 seconds")
-    .start()
-)
-print("spark streaming job started")
-query.awaitTermination()
+def notify_reset(detail):
+    try:
+        requests.post(
+            f"{API_URL}/api/ingest",
+            headers={"X-API-Key": API_KEY, "Content-Type": "application/json"},
+            json={"pipeline": "spark-orders", "events": [
+                {"id": "sys-spark-checkpoint", "problems": ["checkpoint_reset"], "detail": detail},
+            ]},
+            timeout=10,
+        )
+    except Exception as e:
+        print(f"reset notify failed: {e}")
+
+
+def is_checkpoint_error(e):
+    m = str(e).lower()
+    return "checkpoint" in m or "incomplete log" in m or "corrupt" in m
+
+
+attempt = 0
+while True:
+    try:
+        query = (
+            stream.writeStream.foreachBatch(process_batch)
+            .option("checkpointLocation", CHECKPOINT)
+            .trigger(processingTime="10 seconds")
+            .start()
+        )
+        print("spark streaming job started")
+        query.awaitTermination()
+        break
+    except Exception as e:
+        if not is_checkpoint_error(e) or attempt >= 3:
+            raise
+        attempt += 1
+        print("Checkpoint corrupted, reset and restarted")
+        shutil.rmtree(CHECKPOINT, ignore_errors=True)
+        notify_reset(str(e)[:300])
+        time.sleep(3)
+
