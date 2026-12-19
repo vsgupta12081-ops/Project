@@ -34,6 +34,9 @@ const distDir = path.join(__dirname, '..', '..', 'frontend', 'dist', 'frontend',
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get(/^(?!\/api|\/docs|\/openapi|\/health|\/ws).*/, (req, res) => res.sendFile(path.join(distDir, 'index.html')));
+} else {
+  // backend-only deployment (e.g. Docker full mode): send people to the API docs
+  app.get('/', (req, res) => res.redirect('/docs'));
 }
 
 // HTTP server + WebSocket

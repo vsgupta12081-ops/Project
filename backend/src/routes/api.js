@@ -5,6 +5,7 @@ const db = require('../db');
 const { authRequired, apiKeyRequired } = require('../auth');
 const engine = require('../engine');
 const { explain, chat, status: aiStatus } = require('../gemini');
+const net = require('net');
 const events = require('../events');
 const sources = require('../sources');
 const { parseUpload, computeAnalysis } = require('../analyze');
@@ -34,6 +35,34 @@ function scopedCount(table, req, extra = '') {
 
 // ---------- meta ----------
 router.get('/health', (req, res) => res.json({ ok: true, mode: process.env.MODE || 'demo', ts: Date.now() }));
+
+// system status panel for the System page
+router.get('/system/status', authRequired, async (req, res) => {
+  const mode = process.env.MODE || 'demo';
+  const out = {
+    backend: { ok: true, mode, uptimeSec: Math.round(process.uptime()) },
+    database: { ok: true },
+    ai: aiStatus(),
+    kafka: { enabled: false },
+    spark: { enabled: false },
+  };
+  try { db.prepare('SELECT 1').get(); } catch { out.database.ok = false; }
+  if (mode === 'full') {
+    // Kafka: raw TCP reachability check
+    const [host, port] = (process.env.KAFKA_BOOTSTRAP || 'kafka:9092').split(':');
+    out.kafka = await new Promise((resolve) => {
+      const sock = net.connect({ host, port: +(port || 9092), timeout: 1500 });
+      sock.on('connect', () => { sock.destroy(); resolve({ enabled: true, reachable: true, topic: 'events' }); });
+      sock.on('timeout', () => { sock.destroy(); resolve({ enabled: true, reachable: false, topic: 'events', error: 'connection timeout' }); });
+      sock.on('error', (e) => resolve({ enabled: true, reachable: false, topic: 'events', error: e.message }));
+    });
+    // Spark: last /api/ingest activity is the observable signal
+    const last = db.prepare("SELECT created_at, detail FROM audit_log WHERE action='ingest.received' ORDER BY id DESC LIMIT 1").get();
+    const recent = db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action='ingest.received' AND created_at > datetime('now','-1 minute')").get().c;
+    out.spark = { enabled: true, lastBatchAt: last?.created_at || null, batchesLastMin: recent, lastError: null };
+  }
+  res.json(out);
+});
 router.get('/mode', (req, res) => res.json({ mode: process.env.MODE || 'demo', demo: (process.env.MODE || 'demo') === 'demo' }));
 
 // ---------- dashboard ----------
@@ -261,10 +290,10 @@ function aiContext(req) {
   const m = sources.metaOf(s);
   const inc = db.prepare("SELECT type, title FROM incidents WHERE source_id=? ORDER BY id DESC LIMIT 5").all(sid);
   const quar = scopedCount('quarantine', req);
-  return `ACTIVE DATA SOURCE: "${s.name}" (type=${s.type}, rows=${s.rows}, quality=${s.quality ?? 'n/a'}). ` +
+  return (`ACTIVE DATA SOURCE: "${s.name}" (type=${s.type}, rows=${s.rows}, quality=${s.quality ?? 'n/a'}). ` +
     `Quality findings: ${JSON.stringify(m.issues || {})}. Missing: ${m.missingPct ?? 0}%, duplicates: ${m.dupPct ?? 0}%, invalid rows: ${m.invalidRows ?? 0}. ` +
     `Quarantined rows: ${quar}. Recent incidents: ${inc.map(i => i.title).join('; ') || 'none'}. ` +
-    `Answer ONLY about this source. `;
+    `Answer ONLY about this source.`).slice(0, 2000);
 }
 router.get('/ai/status', authRequired, (req, res) => res.json(aiStatus()));
 router.post('/ai/explain', authRequired, async (req, res) => {
