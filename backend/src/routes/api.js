@@ -296,9 +296,39 @@ function aiContext(req) {
     `Answer ONLY about this source.`).slice(0, 2000);
 }
 router.get('/ai/status', authRequired, (req, res) => res.json(aiStatus()));
+
+// Built-in summary used when every Gemini call fails — real source findings, no raw errors.
+function localAiSummary(req) {
+  const sid = srcId(req);
+  const s = sid && sources.getSource(sid);
+  if (!s) return 'AI is busy, showing a built-in summary. Try again shortly.\n\nNo active data source — upload a CSV or start a live stream to get insights.';
+  const m = sources.metaOf(s);
+  const quar = scopedCount('quarantine', req);
+  const inc = db.prepare('SELECT title, severity, status FROM incidents WHERE source_id=? ORDER BY id DESC LIMIT 3').all(sid);
+  const issues = Object.entries(m.issues || {}).filter(([, v]) => v).map(([k]) => k);
+  return [
+    'AI is busy, showing a built-in summary. Try again shortly.',
+    '',
+    `Source "${s.name}" — ${s.rows} rows, quality score ${s.quality ?? 'n/a'}/100.`,
+    `Top issues: ${issues.join(', ') || 'none detected'}. Missing ~${m.missingPct ?? 0}%, duplicates ~${m.dupPct ?? 0}%, invalid rows ${m.invalidRows ?? 0}.`,
+    `Quarantined rows: ${quar}.`,
+    inc.length ? `Latest incidents: ${inc.map(i => `${i.title} (${i.severity})`).join('; ')}.` : 'No recent incidents.',
+  ].join('\n');
+}
+
+// Cache last AI explanation per incident — reopening does not re-call Gemini.
+const incidentExplanations = new Map();
 router.post('/ai/explain', authRequired, async (req, res) => {
-  const { prompt } = req.body || {};
-  res.json(await explain(aiContext(req) + (prompt || 'Explain recent pipeline incidents')));
+  const { prompt, incidentId } = req.body || {};
+  const key = incidentId ? `inc:${incidentId}` : null;
+  if (key && incidentExplanations.has(key)) return res.json(incidentExplanations.get(key));
+  const out = await explain(aiContext(req) + (prompt || 'Explain recent pipeline incidents'));
+  const result = out || { explanation: localAiSummary(req), recommendation: '' };
+  if (key) {
+    incidentExplanations.set(key, result);
+    if (incidentExplanations.size > 200) incidentExplanations.delete(incidentExplanations.keys().next().value);
+  }
+  res.json(result);
 });
 router.post('/ai/chat', authRequired, async (req, res) => {
   const { messages, source } = req.body || {};
@@ -308,8 +338,9 @@ router.post('/ai/chat', authRequired, async (req, res) => {
   const last = messages[messages.length - 1].content;
   db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?,?,?)').run(req.user.sub, 'user', last);
   const reply = await chat(ctx ? [{ role: 'user', content: ctx + last }] : messages);
-  db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?,?,?)').run(req.user.sub, 'assistant', reply);
-  res.json({ reply });
+  const text = reply ?? localAiSummary(req);
+  db.prepare('INSERT INTO chat_messages (user_id, role, content) VALUES (?,?,?)').run(req.user.sub, 'assistant', text);
+  res.json({ reply: text });
 });
 router.get('/ai/history', authRequired, (req, res) => {
   res.json(db.prepare('SELECT role, content, created_at FROM chat_messages WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.sub).reverse());

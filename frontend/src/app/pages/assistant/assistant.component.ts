@@ -40,10 +40,10 @@ interface Msg { role: 'user' | 'assistant'; content: string }
       </div>
 
       <div class="chip-row" style="padding:10px 0;border-top:1px solid var(--border)">
-        <button class="btn btn-sm" (click)="quick('Explain the last incident for the active source: root cause and suggested fix.')">Explain this incident</button>
-        <button class="btn btn-sm" (click)="quick('Summarize the active source: row count, quality score, top issues and quarantined rows.')">Summarize my data</button>
-        <button class="btn btn-sm" (click)="quick('What should I fix first in the active source, and why?')">Latest failures</button>
-        <button class="btn btn-sm" (click)="quick('Explain the last incident for the active source.')">Recommendations</button>
+        <button class="btn btn-sm" [disabled]="sending()" (click)="quick('Explain the last incident for the active source: root cause and suggested fix.')">Explain this incident</button>
+        <button class="btn btn-sm" [disabled]="sending()" (click)="quick('Summarize the active source: row count, quality score, top issues and quarantined rows.')">Summarize my data</button>
+        <button class="btn btn-sm" [disabled]="sending()" (click)="quick('What should I fix first in the active source, and why?')">Latest failures</button>
+        <button class="btn btn-sm" [disabled]="sending()" (click)="quick('Explain the last incident for the active source.')">Recommendations</button>
       </div>
 
       <div class="row" style="gap:10px">
@@ -75,7 +75,7 @@ export class AssistantComponent implements OnInit {
     const history = [...this.messages(), { role: 'user' as const, content: text }];
     this.messages.set(history);
     this.sending.set(true);
-    this.api.post<{ reply: string }>('/ai/chat', { messages: history, source: this.src.activeId() }).subscribe({
+    this.api.post<{ reply: string }>('/ai/chat', { messages: history, source: this.src.activeId() }, 20000).subscribe({
       next: r => { this.messages.update(m => [...m, { role: 'assistant', content: r.reply }]); this.sending.set(false); },
       error: () => { this.sending.set(false); this.toast.err('Assistant unavailable'); },
     });
