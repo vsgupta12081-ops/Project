@@ -1,9 +1,10 @@
 # DataRescue — Progress
 
-## Status: feature-complete, deploy live, freeze fixed
+## Status: feature-complete, deploy live, freeze fixed, Postgres support added
 - 16 pages, Active Source system (upload/stream/simulated), source-scoped everything.
 - Demo mode verified 14/14 smoke (backend/test/smoke2.mjs); full mode Kafka->Spark->ingest verified live.
 - Render: https://datarescue-vansh.onrender.com — latest code confirmed in deployed bundle.
+- DATABASE_URL -> persistent Postgres (Neon) via worker-thread sync bridge; SQLite fallback unchanged. Login tracking + admin Users page (/users, /api/admin/users, ADMIN_EMAIL). Verified on real Postgres 16.
 
 ## Freeze root cause (FIXED, commit 8d394e1)
 IconComponent.svg returned a NEW SafeHtml every CD cycle -> innerHTML rewrote all SVGs -> DOM mutations re-triggered change detection = infinite loop. Only froze on live-update pages (Dashboard, Monitoring). Fix: memoized SafeHtml + position:relative chart containers. Verified via Playwright/CDP: 0 longtasks, stable heap, all routes respond.
