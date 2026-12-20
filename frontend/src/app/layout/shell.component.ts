@@ -113,6 +113,6 @@ export class ShellComponent implements OnInit {
       const res = await this.src.upload(f);
       const s = res?.source;
       this.toast.ok(s ? `Source "${s.name}" added (${s.rows} rows)` : 'Upload failed');
-    } catch { this.toast.err('Upload failed — unsupported or empty file'); }
+    } catch (e: any) { this.toast.err(e?.error?.error || 'Upload failed — use CSV, Excel (.xlsx/.xls) or JSON, max 10 MB'); }
   }
 }

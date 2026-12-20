@@ -45,9 +45,9 @@ function quarantineRows(sourceId, rows) {
 
 // ---------- file upload -> full source pipeline ----------
 function uploadFile(file, userId) {
-  const { headers, data } = parseUpload(file);
-  if (!headers.length || !data.length) throw new Error('empty or unparsable file');
+  const { headers, data, droppedEmpty } = parseUpload(file);
   const a = computeAnalysis(headers, data);
+  if (droppedEmpty?.length) a.issues.emptyColumns = [...new Set([...a.issues.emptyColumns, ...droppedEmpty])];
 
   // --- auto recovery: SAFE fixes = drop exact duplicate rows + trim strings ---
   const seen = new Set();
@@ -84,12 +84,15 @@ function uploadFile(file, userId) {
     },
   };
 
-  // payload keeps analysis + cleaned data for re-display / cleaned download
+  // payload keeps analysis + cleaned data for re-display / cleaned download.
+  // Wide files get fewer preview rows so the browser payload stays small.
+  const previewN = Math.min(PAYLOAD_ROWS, Math.max(50, Math.floor(300000 / Math.max(1, headers.length))));
+  const cleanedN = Math.min(CLEANED_ROWS, Math.max(50, Math.floor(2000000 / Math.max(1, headers.length))));
   const payload = {
     filename: file.originalname, headers: a.headers,
     rows: a.rows, returnedRows: a.returnedRows, truncated: a.truncated,
-    data: a.data.slice(0, PAYLOAD_ROWS),
-    cleaned: cleaned.slice(0, CLEANED_ROWS),
+    data: a.data.slice(0, previewN),
+    cleaned: cleaned.slice(0, cleanedN),
     columns: a.columns, issues: { ...a.issues, dupIdx: undefined },
     quality: a.quality, _stats: a._stats,
   };

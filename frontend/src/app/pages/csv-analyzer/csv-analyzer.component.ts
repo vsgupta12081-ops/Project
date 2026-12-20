@@ -171,7 +171,7 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
 
         <div class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:10px">
-            <strong>Preview (first 15 rows)</strong>
+            <strong>Preview (first 15 rows{{ result()!.headers.length > 50 ? ', first 50 of ' + result()!.headers.length + ' columns' : '' }})</strong>
             <div class="row" style="gap:8px">
               <button class="btn btn-sm" (click)="exportCsv()"><app-icon name="download" [size]="13" /> Clean CSV</button>
               @if (sourceId) { <button class="btn btn-sm" (click)="downloadCleaned()"><app-icon name="download" [size]="13" /> Recovered file</button> }
@@ -180,9 +180,9 @@ const PALETTE = ['#4f7cff', '#7c5cff', '#22c55e', '#eab308', '#ef4444', '#3b82f6
           </div>
           <div style="overflow:auto;max-height:340px">
             <table class="table" style="font-size:11px">
-              <tr>@for (h of result()!.headers; track h) { <th>{{ h }}</th> }</tr>
+              <tr>@for (h of result()!.headers.slice(0, 50); track h) { <th>{{ h }}</th> }</tr>
               @for (r of result()!.data.slice(0, 15); track $index) {
-                <tr>@for (v of r; track $index) { <td>{{ v }}</td> }</tr>
+                <tr>@for (v of r.slice(0, 50); track $index) { <td>{{ v }}</td> }</tr>
               }
             </table>
           </div>
@@ -313,9 +313,21 @@ export class CsvAnalyzerComponent implements OnInit, OnDestroy {
 
   // ---------- auto charts ----------
   autoCharts = computed(() => this.buildAutoCharts());
+  // For wide files, auto-chart only a sensible subset: top missing-value
+  // columns + a few numeric columns. The chart builder below can pick any column.
+  pickedCols = computed<Col[]>(() => {
+    const cols = this.result()?.columns ?? [];
+    if (cols.length <= 12) return cols;
+    const byMissing = [...cols].sort((a, b) => b.missing - a.missing).slice(0, 8);
+    const nums = cols.filter(c => c.type === 'number').slice(0, 3);
+    const set = new Map<number, Col>();
+    [...byMissing, ...nums].forEach(c => set.set(c.index, c));
+    return [...set.values()].sort((a, b) => a.index - b.index);
+  });
   private buildAutoCharts(): any[] {
     const r = this.result(); if (!r) return [];
-    const cats = this.catCols(), nums = this.numCols();
+    const picked = this.pickedCols();
+    const cats = picked.filter(c => c.type !== 'number'), nums = picked.filter(c => c.type === 'number');
     const charts: any[] = [];
 
     // 1. Bar: top categories of first categorical col

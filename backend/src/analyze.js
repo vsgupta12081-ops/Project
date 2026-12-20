@@ -71,29 +71,94 @@ function computeAnalysis(headers, data) {
   };
 }
 
-function parseUpload(file) {
-  const name = (file.originalname || '').toLowerCase();
-  const buf = file.buffer;
-  if (name.endsWith('.json')) {
-    const parsed = JSON.parse(buf.toString('utf8'));
-    return normalizeJson(parsed);
+// Decode buffer: UTF-8 (with/without BOM) or Latin-1 fallback.
+function decodeText(buf) {
+  if (buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return buf.slice(3).toString('utf8');
+  const u8 = buf.toString('utf8');
+  return u8.includes('') ? buf.toString('latin1') : u8;
+}
+
+// Real type from magic bytes, not the extension.
+function detectKind(buf) {
+  if (buf[0] === 0x50 && buf[1] === 0x4b) return 'excel';          // PK zip = .xlsx/.xlsm
+  if (buf[0] === 0xD0 && buf[1] === 0xCF && buf[2] === 0x11 && buf[3] === 0xE0) return 'excel'; // OLE2 = .xls
+  const head = buf.slice(0, 4096).toString('utf8').trimStart();
+  if (head[0] === '{' || head[0] === '[') return 'json';
+  return 'csv';
+}
+
+function cleanValue(v) {
+  let s = String(v ?? '').trim();
+  if (s.length > 1 && s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1).trim();
+  return s;
+}
+
+function guessDelimiter(text) {
+  const line = text.split(/\r?\n/).find(l => l.trim()) || '';
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let q = false;
+  for (const ch of line) {
+    if (ch === '"') q = !q;
+    else if (!q && ch in counts) counts[ch]++;
   }
-  if (/\.(xlsx|xls|xlsm|ods)$/.test(name)) {
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return best[1] > 0 ? best[0] : ',';
+}
+
+// Drop columns that are completely empty; returns dropped names for reporting.
+function dropEmptyColumns(headers, data) {
+  if (!data.length) return { headers, data, dropped: [] };
+  const keep = [];
+  const dropped = [];
+  for (let i = 0; i < headers.length; i++) {
+    const any = data.some(r => String(r[i] ?? '').trim() !== '');
+    (any ? keep : dropped).push(i);
+  }
+  if (!dropped.length) return { headers, data, dropped: [] };
+  const dropSet = new Set(dropped);
+  const names = dropped.map(i => headers[i]);
+  return {
+    headers: keep.map(i => headers[i]),
+    data: data.map(r => keep.map(i => r[i] ?? '')),
+    dropped: names,
+  };
+}
+
+function parseUpload(file) {
+  const buf = file.buffer;
+  const kind = detectKind(buf);
+  let headers = [], data = [], dropped = [];
+
+  if (kind === 'json') {
+    const { headers: h, data: d } = normalizeJson(JSON.parse(decodeText(buf)));
+    headers = h; data = d;
+  } else if (kind === 'excel') {
     const XLSX = require('xlsx');
     const wb = XLSX.read(buf, { type: 'buffer' });
     const ws = wb.Sheets[wb.SheetNames[0]];
     const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-    if (!aoa.length) return { headers: [], data: [] };
-    const headers = (aoa[0] || []).map(h => String(h ?? ''));
-    const data = aoa.slice(1).filter(r => r.some(c => String(c ?? '').trim() !== ''))
-      .map(r => headers.map((_, i) => r[i] ?? ''));
-    return { headers, data };
+    if (aoa.length) {
+      headers = (aoa[0] || []).map(h => cleanValue(h));
+      data = aoa.slice(1).filter(r => r.some(c => cleanValue(c) !== ''))
+        .map(r => headers.map((_, i) => cleanValue(r[i])));
+    }
+  } else {
+    const text = decodeText(buf);
+    const delim = guessDelimiter(text);
+    const rows = parseCsv(text, delim);
+    if (rows.length) {
+      headers = rows[0].map(h => cleanValue(h));
+      data = rows.slice(1).filter(r => r.some(c => cleanValue(c) !== ''))
+        .map(r => headers.map((_, i) => cleanValue(r[i])));
+    }
   }
-  const rows = parseCsv(buf.toString('utf8'));
-  if (!rows.length) return { headers: [], data: [] };
-  const headers = rows[0].map(h => String(h).trim());
-  const data = rows.slice(1).filter(r => r.some(c => String(c).trim() !== ''));
-  return { headers, data };
+
+  if (!headers.length || !data.length) {
+    const ext = (file.originalname || '').split('.').pop();
+    throw new Error(`unsupported or empty file (detected type: ${kind}, extension: .${ext}) — use CSV, Excel (.xlsx/.xls) or JSON`);
+  }
+  ({ headers, data, dropped } = dropEmptyColumns(headers, data));
+  return { headers, data, droppedEmpty: dropped };
 }
 
 function normalizeJson(parsed) {
@@ -113,7 +178,7 @@ function normalizeJson(parsed) {
   return { headers: [], data: [] };
 }
 
-function parseCsv(text) {
+function parseCsv(text, delim = ',') {
   const lines = text.split(/\r?\n/).filter(l => l.trim());
   return lines.map(line => {
     const out = []; let cur = '', q = false;
@@ -121,7 +186,7 @@ function parseCsv(text) {
       const ch = line[i];
       if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
       else if (ch === '"') q = true;
-      else if (ch === ',') { out.push(cur); cur = ''; }
+      else if (ch === delim) { out.push(cur); cur = ''; }
       else cur += ch;
     }
     out.push(cur);

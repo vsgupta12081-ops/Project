@@ -413,9 +413,9 @@ router.delete('/sources/:id', authRequired, (req, res) => {
 router.post('/csv/analyze', authRequired, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'file required (field name: file)' });
   try {
-    const { headers, data } = parseUpload(req.file);
-    if (!headers.length || !data.length) return res.status(400).json({ error: 'empty or unparsable file' });
+    const { headers, data, droppedEmpty } = parseUpload(req.file);
     const a = computeAnalysis(headers, data);
+    if (droppedEmpty?.length) a.issues.emptyColumns = [...new Set([...a.issues.emptyColumns, ...droppedEmpty])];
     res.json({
       filename: req.file.originalname, rows: a.rows, returnedRows: a.returnedRows, truncated: a.truncated,
       headers: a.headers, data: a.data, columns: a.columns, quality: a.quality,
