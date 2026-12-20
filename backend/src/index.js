@@ -10,6 +10,7 @@ const swaggerUi = require('swagger-ui-express');
 const authRoutes = require('./routes/auth');
 const apiRoutes = require('./routes/api');
 const events = require('./events');
+const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -48,7 +49,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ topic: 'hello', payload: { mode: MODE }, ts: Date.now() }));
 });
 
-app.get('/health', (req, res) => res.json({ ok: true, mode: MODE }));
+app.get('/health', (req, res) => res.json({ ok: true, mode: MODE, db: db.engine, persistent: db.persistent }));
 
 server.listen(PORT, () => {
   console.log(`DataRescue backend (${MODE} mode) on http://localhost:${PORT}`);

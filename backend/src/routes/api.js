@@ -13,6 +13,26 @@ const replay = require('../replay');
 const { parseUpload, computeAnalysis } = require('../analyze');
 
 const router = express.Router();
+
+const adminRequired = (req, res, next) => {
+  if (req.user && req.user.role === 'admin') return next();
+  res.status(403).json({ error: 'Admin only' });
+};
+
+// Admin: registered users + login stats (never password hashes or file data)
+router.get('/admin/users', authRequired, adminRequired, (req, res) => {
+  const users = db.prepare(`SELECT id, email, name, role, created_at, last_login_at,
+      COALESCE(login_count, 0) AS login_count FROM users ORDER BY created_at`).all();
+  const t = db.prepare('SELECT COUNT(*) c FROM users').get().c;
+  const totalLogins = db.prepare('SELECT COALESCE(SUM(login_count),0) s FROM users').get().s;
+  const week = db.prepare("SELECT COALESCE(SUM(login_count),0) s FROM users WHERE last_login_at IS NOT NULL AND last_login_at > datetime('now','-7 days')").get().s;
+  res.json({
+    users,
+    totals: { users: t, logins: totalLogins, logins7d: week },
+    storage: { engine: db.engine, persistent: db.persistent },
+  });
+});
+
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // source filter: ?source=<id> scopes every derived dataset to one source
@@ -31,7 +51,8 @@ function scopedAll(table, req, extra = '') {
 }
 function scopedCount(table, req, extra = '') {
   const sid = srcId(req);
-  const sql = sid ? `SELECT COUNT(*) c FROM ${table} WHERE source_id = ? ${extra}` : `SELECT COUNT(*) c FROM ${table} ${extra}`;
+  const sql = sid ? `SELECT COUNT(*) c FROM ${table} WHERE source_id = ? ${extra}`
+    : extra ? `SELECT COUNT(*) c FROM ${table} WHERE 1=1 ${extra}` : `SELECT COUNT(*) c FROM ${table}`;
   return (sid ? db.prepare(sql).get(sid) : db.prepare(sql).get()).c;
 }
 

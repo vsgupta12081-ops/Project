@@ -9,7 +9,7 @@ import { ToastService } from '../core/toast.service';
 import { IconComponent } from '../core/icons';
 import { signal } from '@angular/core';
 
-interface NavItem { path: string; label: string; icon: string }
+interface NavItem { path: string; label: string; icon: string; admin?: boolean }
 
 @Component({
   selector: 'app-shell',
@@ -21,9 +21,11 @@ interface NavItem { path: string; label: string; icon: string }
       <div class="brand"><span class="logo">🛟</span> DataRescue</div>
       <nav class="nav">
         @for (n of nav; track n.path) {
+          @if (!n.admin || auth.user()?.role === 'admin') {
           <a [routerLink]="n.path" routerLinkActive="active" [title]="n.label" [attr.aria-label]="n.label" (click)="menuOpen.set(false)">
             <app-icon [name]="n.icon" /> {{ n.label }}
           </a>
+          }
         }
       </nav>
       <div class="side-foot">
@@ -89,6 +91,7 @@ export class ShellComponent implements OnInit {
     { path: '/simulator', label: 'Data Simulator', icon: 'flask-conical' },
     { path: '/integrations', label: 'Integrations', icon: 'plug' },
     { path: '/settings', label: 'Settings', icon: 'settings' },
+    { path: '/users', label: 'Users', icon: 'users', admin: true },
   ];
 
   constructor(public auth: AuthService, public theme: ThemeService, public src: SourceService, private api: ApiService, private toast: ToastService, private router: Router) {

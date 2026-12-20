@@ -20,6 +20,7 @@ import { AnalyticsComponent } from './pages/analytics/analytics.component';
 import { HistoryComponent } from './pages/history/history.component';
 import { SettingsComponent } from './pages/settings/settings.component';
 import { SystemComponent } from './pages/system/system.component';
+import { UsersComponent } from './pages/users/users.component';
 
 export const routes: Routes = [
   { path: '', component: LandingComponent },
@@ -44,6 +45,7 @@ export const routes: Routes = [
       { path: 'integrations', component: IntegrationsComponent },
       { path: 'settings', component: SettingsComponent },
       { path: 'system', component: SystemComponent },
+      { path: 'users', component: UsersComponent },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],
   },
