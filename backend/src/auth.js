@@ -1,6 +1,10 @@
 const jwt = require('jsonwebtoken');
 
-const SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-me';
+const SECRET = process.env.JWT_SECRET;
+if (!SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is not set. Set it before starting the backend (see .env.example).');
+  process.exit(1);
+}
 const EXPIRES = process.env.JWT_EXPIRES_IN || '7d';
 
 function sign(user) {
@@ -15,7 +19,7 @@ function authRequired(req, res, next) {
     req.user = jwt.verify(token, SECRET);
     next();
   } catch {
-    res.status(401).json({ error: 'Invalid or expired token' });
+    res.status(401).json({ error: 'invalid_token' });
   }
 }
 

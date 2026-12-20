@@ -5,7 +5,7 @@ const db = require('../db');
 const { sign, authRequired } = require('../auth');
 
 const router = express.Router();
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').toLowerCase();
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 
 function recordLogin(userId) {
   try {
