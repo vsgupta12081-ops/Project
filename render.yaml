@@ -1,11 +1,12 @@
 # Render blueprint - deploys DataRescue as ONE web service (demo mode).
-# Backend serves the built Angular app; SQLite data lives in /tmp (ephemeral,
-# seed data re-created on boot for MVP).
+# Backend serves the built Angular app. With DATABASE_URL set, data persists
+# in Postgres (e.g. Neon); otherwise SQLite in DATA_DIR.
 services:
   - type: web
     name: datarescue-vansh
     runtime: node
     plan: free
+    region: singapore
     rootDir: .
     buildCommand: npm --prefix backend install --no-audit --no-fund && npm --prefix frontend install --no-audit --no-fund && NODE_OPTIONS=--max-old-space-size=3072 npm --prefix frontend run build
     startCommand: cd backend && node src/index.js
@@ -19,6 +20,12 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
         sync: false
       - key: DATA_DIR
         value: /tmp/datarescue
