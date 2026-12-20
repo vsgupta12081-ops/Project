@@ -8,6 +8,8 @@ const { explain, chat, status: aiStatus } = require('../gemini');
 const net = require('net');
 const events = require('../events');
 const sources = require('../sources');
+const { ingestEvents } = require('../ingest');
+const replay = require('../replay');
 const { parseUpload, computeAnalysis } = require('../analyze');
 
 const router = express.Router();
@@ -406,7 +408,24 @@ router.get('/sources/:id/cleaned.csv', authRequired, (req, res) => {
   res.send(csv);
 });
 router.delete('/sources/:id', authRequired, (req, res) => {
+  replay.stop(+req.params.id);
   res.json({ ok: sources.deleteSource(+req.params.id) });
+});
+
+// ---------- file replay: stream an uploaded file's rows as live events ----------
+router.get('/sources/:id/replay', authRequired, (req, res) => {
+  res.json(replay.status(+req.params.id));
+});
+router.post('/sources/:id/replay', authRequired, (req, res) => {
+  const { action, speed } = req.body || {};
+  const sid = +req.params.id;
+  const s = sources.getSource(sid);
+  if (!s || s.type !== 'file') return res.status(400).json({ error: 'replay is only for file sources' });
+  try {
+    res.json(replay.control(sid, action || 'start', speed));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
 });
 
 // ---------- CSV analyzer (preview only, does not create a source) ----------
@@ -430,38 +449,12 @@ router.post('/csv/analyze', authRequired, upload.single('file'), (req, res) => {
 router.post('/ingest', apiKeyRequired, (req, res) => {
   const { events: evts, pipeline } = req.body || {};
   const list = Array.isArray(evts) ? evts : [req.body];
-  // every ingest batch belongs to a "Live stream" source for this API key's user
-  const uid = req.apiKey.user_id ?? null;
-  const src = sources.streamSourceFor(uid, pipeline || 'default');
-  let flagged = 0;
-  for (const ev of list) {
-    const problems = Array.isArray(ev?.problems) ? ev.problems : [];
-    if (!problems.length) continue;
-    flagged++;
-    db.prepare('INSERT INTO quarantine (source_id, reason, raw) VALUES (?,?,?)')
-      .run(src.id, problems.join(','), JSON.stringify(ev).slice(0, 4000));
-    if (problems.includes('checkpoint_reset')) {
-      db.prepare('INSERT INTO audit_log (source_id, action, actor, detail, result) VALUES (?,?,?,?,?)')
-        .run(src.id, 'recovery.checkpoint_reset', 'spark', `Spark checkpoint corrupted — cleared and query restarted (${String(ev.detail || '').slice(0, 200)})`, 'ok');
-    }
-    // dedupe open incidents per problem-type
-    for (const p of problems) {
-      const type = p === 'schema_change' ? 'schema_change' : p === 'duplicate' ? 'duplicates' : 'bad_data';
-      const open = db.prepare("SELECT id FROM incidents WHERE source_id=? AND type=? AND status='open'").get(src.id, type);
-      if (!open) {
-        db.prepare('INSERT INTO incidents (source_id, type, severity, title, detail) VALUES (?,?,?,?,?)')
-          .run(src.id, type, 'warning', `Live stream flagged ${type.replace('_', ' ')}`,
-            `Record ${ev.id || '?'} failed checks via /api/ingest on "${src.name}": ${problems.join(', ')}`);
-        db.prepare('INSERT INTO alerts (source_id, title, message, level) VALUES (?,?,?,?)')
-          .run(src.id, `Live stream: ${type.replace('_', ' ')}`, `Bad record on "${src.name}"`, 'warning');
-      }
-    }
+  try {
+    const out = ingestEvents({ userId: req.apiKey.user_id ?? null, pipeline, list, actor: `apikey:${req.apiKey.id}` });
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
   }
-  sources.bumpStream(src.id, list.length, flagged);
-  db.prepare('INSERT INTO audit_log (source_id, action, actor, detail) VALUES (?,?,?,?)')
-    .run(src.id, 'ingest.received', `apikey:${req.apiKey.id}`, `${list.length} event(s) via /api/ingest, ${flagged} flagged`);
-  events.publish('ingest', { count: list.length, flagged, pipeline, source_id: src.id });
-  res.json({ ok: true, received: list.length, flagged, source_id: src.id });
 });
 
 // ---------- integrations ----------
