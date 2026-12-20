@@ -78,6 +78,7 @@ git clone https://github.com/vsgupta12081-ops/Project.git && cd Project
 cp .env.example .env            # optional: set JWT_SECRET, GEMINI_API_KEY, INGEST_API_KEY
 docker compose -f docker-compose.full.yml up --build --wait
 # UI: http://localhost:4200   API docs: http://localhost:3000/docs
+# Ports: 4200 = app UI · 3000 = backend/API docs · 8081 = Kafka UI (topics, messages, consumers)
 ```
 
 Clean reset: `docker compose -f docker-compose.full.yml down -v && docker compose -f docker-compose.full.yml up --build`
