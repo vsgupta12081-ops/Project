@@ -8,6 +8,7 @@ and raises incidents. Gemini is only used downstream for explanations.
 import json
 import os
 import shutil
+import socket
 import time
 
 import requests
@@ -18,6 +19,34 @@ TOPIC = os.environ.get("KAFKA_TOPIC", "events")
 API_URL = os.environ.get("API_URL", "http://backend:3000")
 API_KEY = os.environ.get("API_KEY", "")
 CHECKPOINT = os.environ.get("CHECKPOINT_DIR", "/tmp/checkpoint")
+
+
+def wait_for(desc, fn, tries=30, delay=2):
+    for i in range(tries):
+        try:
+            fn()
+            return
+        except Exception:
+            if i == 0:
+                print(f"waiting for {desc}...")
+            time.sleep(delay)
+    raise RuntimeError(f"{desc} not reachable after {tries * delay}s")
+
+
+def wait_kafka():
+    host, port = KAFKA.split(":")[0], int(KAFKA.split(":")[-1])
+    s = socket.create_connection((host, port), timeout=3)
+    s.close()
+
+
+def wait_backend():
+    r = requests.get(f"{API_URL}/api/health", timeout=3)
+    if not r.ok:
+        raise RuntimeError("health not ok")
+
+
+wait_for("kafka", wait_kafka)
+wait_for("backend", wait_backend)
 
 spark = (
     SparkSession.builder.appName("datarescue-streaming")
@@ -60,15 +89,23 @@ def process_batch(batch_df, batch_id):
         seen.add(rid)
         rec["problems"] = problems
         events.append(rec)
-    try:
-        requests.post(
-            f"{API_URL}/api/ingest",
-            headers={"X-API-Key": API_KEY, "Content-Type": "application/json"},
-            json={"pipeline": "spark-orders", "events": events},
-            timeout=10,
-        )
-    except Exception as e:
-        print(f"ingest POST failed: {e}")
+    # retry ingest POST a few times; never crash the streaming query
+    for attempt in range(4):
+        try:
+            r = requests.post(
+                f"{API_URL}/api/ingest",
+                headers={"X-API-Key": API_KEY, "Content-Type": "application/json"},
+                json={"pipeline": "spark-orders", "events": events},
+                timeout=10,
+            )
+            if r.ok:
+                return
+            print(f"ingest POST failed: HTTP {r.status_code}, retrying...")
+        except Exception:
+            print("waiting for backend...")
+        if attempt < 3:
+            time.sleep(2)
+    print("ingest POST failed after retries — batch dropped")
 
 
 stream = (

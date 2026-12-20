@@ -4,11 +4,22 @@ Spark checks + backend recovery pipeline can be exercised end-to-end.
 """
 import json, os, random, time, uuid
 from kafka import KafkaProducer
+from kafka.admin import KafkaAdminClient
 
 BOOTSTRAP = os.environ.get("BOOTSTRAP", "localhost:9092")
 TOPIC = os.environ.get("TOPIC", "events")
 RATE_MS = int(os.environ.get("RATE_MS", "1500"))
 BAD_RATE = float(os.environ.get("BAD_RATE", "0.08"))
+
+# wait for kafka broker (up to ~60s) before producing
+for attempt in range(30):
+    try:
+        KafkaAdminClient(bootstrap_servers=BOOTSTRAP, request_timeout_ms=2000).list_topics(timeout=2)
+        break
+    except Exception:
+        if attempt == 0:
+            print("waiting for kafka...")
+        time.sleep(2)
 
 producer = KafkaProducer(
     bootstrap_servers=BOOTSTRAP,
@@ -40,7 +51,7 @@ while True:
     try:
         producer.send(TOPIC, record())
         producer.flush()
-    except Exception as e:
-        print("produce error:", e)
+    except Exception:
+        print("waiting for kafka...")
         time.sleep(3)
     time.sleep(RATE_MS / 1000)
