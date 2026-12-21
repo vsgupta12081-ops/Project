@@ -58,8 +58,14 @@ app.get('/health', (req, res) => {
     db.ping();
     database = { ok: true, engine: db.engine, persistent: db.persistent };
     if (db.degraded) { database.degraded = true; database.reason = db.degradedReason; }
+    if (db.pgInfo) {
+      const u = (process.env.DATABASE_URL || '').trim();
+      const wantsSsl = /sslmode=(require|verify)/.test(u) || !/localhost|127\.0\.0\.1/.test(u);
+      database.pg = { ...db.pgInfo, ssl: wantsSsl, last_error: db.lastPgError || undefined };
+    }
   } catch (e) {
     database = { ok: false, engine: db.engine, reason: String(e && e.message || e).slice(0, 120) };
+    if (db.pgInfo) database.pg = { ...db.pgInfo, last_error: db.lastPgError || undefined };
   }
   const ai = require('./gemini').status();
   res.json({

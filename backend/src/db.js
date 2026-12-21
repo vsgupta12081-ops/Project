@@ -7,6 +7,33 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
 
+// Safe, secret-free description of the configured Postgres target
+let pgInfo = null;
+let lastPgError = null;
+if (DATABASE_URL) {
+  try {
+    const cs = require('pg-connection-string').parse(DATABASE_URL);
+    const mask = (s) => {
+      if (!s) return '***';
+      const dot = s.indexOf('.');
+      if (dot > 0) { // e.g. postgres.<ref> -> postgres.abc…wxyz
+        const head = s.slice(0, dot + 1), tail = s.slice(dot + 1);
+        return tail.length > 8 ? `${head}${tail.slice(0, 4)}…${tail.slice(-4)}` : `${head}***`;
+      }
+      return s.length > 12 ? `${s.slice(0, 8)}…${s.slice(-4)}` : '***';
+    };
+    pgInfo = {
+      user_masked: mask(cs.user),
+      host: cs.host,
+      port: cs.port,
+      database: cs.database,
+    };
+  } catch (e) {
+    pgInfo = { parse_error: shortReasonSafe(e) };
+  }
+}
+function shortReasonSafe(e) { return String(e && e.message || e).slice(0, 120); }
+
 // ---------------------------------------------------------------- SQLite --
 function sqliteSchema(db) {
   db.exec(`
@@ -137,6 +164,8 @@ const api = {
   get persistent() { return !degradedReason && active.persistent; },
   get degraded() { return degradedReason; },
   get degradedReason() { return degradedReason; },
+  get pgInfo() { return pgInfo; },
+  get lastPgError() { return lastPgError; },
 };
 
 // ----------------------------------------------------------------- PG side --
@@ -315,6 +344,7 @@ function launchPg(onDone) {
         pgExec(PG_SCHEMA);
         active = { prepare: pgStmt, exec: pgExec, engine: 'postgres', persistent: true, ping: () => pgQuery('SELECT 1', []) };
         degradedReason = null;
+        lastPgError = null;
         console.log('Database: connected to Postgres');
         onDone(null);
       } catch (e) {
@@ -335,7 +365,8 @@ if (DATABASE_URL) {
   degradedReason = 'connecting…';
   const tryPg = () => launchPg((err) => {
     if (err) {
-      degradedReason = shortReason(err);
+      lastPgError = shortReason(err);
+      degradedReason = lastPgError;
       console.warn(`Database: Postgres unavailable (${degradedReason}) — running in temporary mode, retrying in 30s`);
       setTimeout(tryPg, 30000).unref?.();
     }
