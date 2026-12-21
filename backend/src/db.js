@@ -7,7 +7,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // Persistent Postgres (e.g. Neon) when DATABASE_URL is set; SQLite otherwise.
 // The connection string is never logged.
-const USE_PG = !!process.env.DATABASE_URL;
+const USE_PG = !!(process.env.DATABASE_URL || '').trim();
 
 if (!USE_PG) {
   const { DatabaseSync } = require('node:sqlite');
@@ -230,7 +230,7 @@ CREATE TABLE IF NOT EXISTS sources (
   const sab = new SharedArrayBuffer(8);
   const flag = new Int32Array(sab);
   const worker = new Worker(path.join(__dirname, 'db-pg-worker.js'), {
-    workerData: { databaseUrl: process.env.DATABASE_URL, sab, port: port2 },
+    workerData: { databaseUrl: (process.env.DATABASE_URL || '').trim(), sab, port: port2 },
     transferList: [port2],
   });
   worker.unref?.();
@@ -247,6 +247,8 @@ CREATE TABLE IF NOT EXISTS sources (
     for (;;) {
       Atomics.wait(flag, 0, 0, Math.max(1, deadline - Date.now()));
       const msgs = drain();
+      const fatal = msgs.find(m => m && m.type === 'fatal');
+      if (fatal) throw new Error(`Postgres connect failed: ${fatal.error}`);
       if (msgs.some(m => m && m.type === 'ready')) { Atomics.store(flag, 0, 0); break; }
       if (Date.now() > deadline) throw new Error('Postgres connect timeout');
     }

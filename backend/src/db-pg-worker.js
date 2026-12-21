@@ -69,7 +69,14 @@ async function runQuery({ sql, params, wantRows }) {
 }
 
 (async () => {
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (e) {
+    // surface the real pg error (never includes the password)
+    port.postMessage({ type: 'fatal', error: String(e && e.message || e) });
+    notify();
+    return;
+  }
   port.postMessage({ type: 'ready' });
   notify();
   port.on('message', async (msg) => {

@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 
-const SECRET = process.env.JWT_SECRET;
+const SECRET = (process.env.JWT_SECRET || '').trim();
 if (!SECRET) {
   console.error('FATAL: JWT_SECRET environment variable is not set. Set it before starting the backend (see .env.example).');
   process.exit(1);
