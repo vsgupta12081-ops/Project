@@ -7,6 +7,8 @@ services:
     runtime: node
     plan: free
     region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
     rootDir: .
     buildCommand: npm --prefix backend install --no-audit --no-fund && npm --prefix frontend install --no-audit --no-fund && NODE_OPTIONS=--max-old-space-size=3072 npm --prefix frontend run build
     startCommand: cd backend && node src/index.js

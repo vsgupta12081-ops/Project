@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../core/auth.service';
@@ -17,6 +18,11 @@ interface NavItem { path: string; label: string; icon: string; admin?: boolean }
   imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, FormsModule],
   template: `
   <div class="shell">
+    @if (dbAlert(); as msg) {
+      <div style="background:#dc2626;color:#fff;text-align:center;font-size:13px;padding:8px 12px;font-weight:600">
+        {{ msg }}
+      </div>
+    }
     <aside class="sidebar" [class.open]="menuOpen()">
       <div class="brand"><span class="logo">🛟</span> DataRescue</div>
       <nav class="nav">
@@ -70,10 +76,12 @@ interface NavItem { path: string; label: string; icon: string; admin?: boolean }
     </div>
   </div>`,
 })
-export class ShellComponent implements OnInit {
+export class ShellComponent implements OnInit, OnDestroy {
   menuOpen = signal(false);
   unread = signal(0);
   pageTitle = 'Dashboard';
+  dbAlert = signal<string | null>(null);
+  private healthTimer: any;
   nav: NavItem[] = [
     { path: '/dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
     { path: '/pipelines', label: 'Pipelines', icon: 'git-branch' },
@@ -94,7 +102,7 @@ export class ShellComponent implements OnInit {
     { path: '/users', label: 'Users', icon: 'users', admin: true },
   ];
 
-  constructor(public auth: AuthService, public theme: ThemeService, public src: SourceService, private api: ApiService, private toast: ToastService, private router: Router) {
+  constructor(public auth: AuthService, public theme: ThemeService, public src: SourceService, private api: ApiService, private toast: ToastService, private router: Router, private http: HttpClient) {
     this.router.events.subscribe(() => {
       const item = this.nav.find(n => this.router.url.startsWith(n.path));
       if (item) this.pageTitle = item.label;
@@ -107,6 +115,19 @@ export class ShellComponent implements OnInit {
   ngOnInit() {
     this.src.load();
     this.api.get<any[]>('/alerts' + this.src.q()).subscribe(a => this.unread.set(a.filter(x => !x.read).length));
+    this.checkHealth();
+    this.healthTimer = setInterval(() => this.checkHealth(), 60000);
+  }
+  ngOnDestroy() { clearInterval(this.healthTimer); }
+  private checkHealth() {
+    this.http.get<any>('/health').subscribe({
+      next: h => {
+        const d = h?.database;
+        this.dbAlert.set(d && (d.degraded || d.ok === false)
+          ? `Database not connected: ${d.reason || 'unavailable'} — retrying automatically` : null);
+      },
+      error: () => {},
+    });
   }
   async addFile(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];

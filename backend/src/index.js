@@ -49,7 +49,28 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ topic: 'hello', payload: { mode: MODE }, ts: Date.now() }));
 });
 
-app.get('/health', (req, res) => res.json({ ok: true, mode: MODE, db: db.engine, persistent: db.persistent }));
+const COMMIT = process.env.RENDER_GIT_COMMIT || (() => { try { return require('child_process').execSync('git rev-parse --short HEAD').toString().trim(); } catch { return 'dev'; } })();
+
+app.get('/health', (req, res) => {
+  // self-explaining health: runs a light SELECT 1 so it also wakes the database
+  let database;
+  try {
+    db.ping();
+    database = { ok: true, engine: db.engine, persistent: db.persistent };
+    if (db.degraded) { database.degraded = true; database.reason = db.degradedReason; }
+  } catch (e) {
+    database = { ok: false, engine: db.engine, reason: String(e && e.message || e).slice(0, 120) };
+  }
+  const ai = require('./gemini').status();
+  res.json({
+    ok: true,
+    commit: COMMIT,
+    mode: MODE,
+    database,
+    ai: { configured: ai.configured, working: ai.working, model: ai.model },
+    uptime: Math.round(process.uptime()),
+  });
+});
 
 server.listen(PORT, () => {
   console.log(`DataRescue backend (${MODE} mode) on http://localhost:${PORT}`);

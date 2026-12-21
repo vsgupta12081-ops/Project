@@ -73,7 +73,8 @@ async function runQuery({ sql, params, wantRows }) {
     await client.connect();
   } catch (e) {
     // surface the real pg error (never includes the password)
-    port.postMessage({ type: 'fatal', error: String(e && e.message || e) });
+    const detail = e && e.errors && e.errors[0] ? e.errors[0].message : (e && e.message || e);
+    port.postMessage({ type: 'fatal', error: String(detail).slice(0, 200) });
     notify();
     return;
   }

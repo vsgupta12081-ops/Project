@@ -1,0 +1,16 @@
+name: Keep-awake
+
+# Pings the public /health endpoint so the free Render instance and Neon
+# rarely sleep. Scheduled runs can be delayed and free-tier limits can
+# change without notice.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health
+        run: curl -sf --max-time 30 "https://datarescue-vansh.onrender.com/health" || echo "ping failed (service may be sleeping)"

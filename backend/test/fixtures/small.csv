@@ -1,0 +1,4 @@
+id,name,amount,status
+1,Alice,100,ok
+2,Bob,,ok
+3,Alice,200,fail

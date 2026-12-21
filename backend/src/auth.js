@@ -1,9 +1,10 @@
 const jwt = require('jsonwebtoken');
 
-const SECRET = (process.env.JWT_SECRET || '').trim();
+let SECRET = (process.env.JWT_SECRET || '').trim();
 if (!SECRET) {
-  console.error('FATAL: JWT_SECRET environment variable is not set. Set it before starting the backend (see .env.example).');
-  process.exit(1);
+  // never crash on boot: random per-run secret (sessions end on restart)
+  SECRET = require('crypto').randomBytes(32).toString('hex');
+  console.warn('WARNING: JWT_SECRET is not set — using a random secret for this run; all sessions end on restart.');
 }
 const EXPIRES = process.env.JWT_EXPIRES_IN || '7d';
 

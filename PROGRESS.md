@@ -1,6 +1,6 @@
 # DataRescue — Progress
 
-## Status: feature-complete, deploy live, freeze fixed, Postgres support added
+## Status: feature-complete, deploy live, freeze fixed, Postgres support added, crash-proof deploys
 - 16 pages, Active Source system (upload/stream/simulated), source-scoped everything.
 - Demo mode verified 14/14 smoke (backend/test/smoke2.mjs); full mode Kafka->Spark->ingest verified live.
 - Render: https://datarescue-vansh.onrender.com — latest code confirmed in deployed bundle.

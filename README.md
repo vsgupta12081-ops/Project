@@ -45,6 +45,8 @@ To redeploy after changes: Render auto-deploys on every push to `main` (watch Ev
 7. Open the URL → **Demo Login** → dashboard is live.
 8. First visit after idle may take ~30s (free tier cold start) — just refresh.
 
+Keep-awake: a GitHub Action pings `/health` every 10 min. Note: scheduled runs can be delayed (GitHub cron is best-effort), and Render free-tier / Neon limits can change without notice — the app now degrades gracefully if the database sleeps (red banner, auto-retry every 30s).
+
 Health check: `GET /health`. API docs: `/docs`. WebSocket: `wss://<host>/ws`.
 
 ## Modes
